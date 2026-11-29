@@ -27,7 +27,7 @@ from .controls import SearchPicker, button, dialog_focus, disclosure, file_picke
 from .export_dialogs import show_export, show_preview
 from .document_pane import DocumentPane
 from .editing import EditorDialog, ProseEditor
-from .guidance import Guide, GuideStep, first_review
+from .guidance import Guide, GuideStep
 from .model_connection import loopback
 from .model_dialogs import ModelDialogs, article, show_skill_guidance
 from .next_round import DEFAULT_REVISION_OPTIONS, LAYOUT_OPTIONS, RevisionRequest
@@ -170,7 +170,7 @@ def tip(text: str, help_text: str) -> str:
 # ---------------------------------------------------------------- 载入页
 
 def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
-                interface_language, models: ModelDialogs | None = None, resume=None,
+                interface_language, guide: Guide | None = None, models: ModelDialogs | None = None, resume=None,
                 saved_title: str | None = None, saved_at: str = "") -> None:
     fields: dict[str, ProseEditor] = {}
     names: dict[str, str | None] = {"original": None, "revised": None}
@@ -304,11 +304,11 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
         title, file_names, texts = load_example(kind, interface_language())
         await start(texts["original"], texts["revised"], title, file_names, dict.fromkeys(texts, "txt"))
 
-    with ui.element("main").classes("wb-import") as import_page:
+    with ui.element("main").classes("wb-import"):
         with ui.element("header").classes("wb-import-head"):
             with ui.element("div").classes("wb-import-title"):
                 ui.icon("edit_note").classes("wb-app-icon").props("aria-hidden=true")
-                tag("h1", "AI 改稿验收台")
+                tag("h1", "导入文稿")
             with ui.element("div").classes("wb-import-tools"):
                 if sess.beta_model is not None:
                     def import_radar() -> None:
@@ -319,12 +319,15 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                         dialog.on("hide", dialog.delete, [])
                         dialog.open()
                     button("审阅雷达", import_radar, "wb-btn wb-radar").props("aria-haspopup=dialog")
+                if models is not None:
+                    button("模型连接", lambda: models.settings(), "wb-btn wb-guide-entry").props("aria-haspopup=dialog")
+                if guide is not None:
+                    with ui.element("button").classes("wb-btn wb-guide-entry").props(
+                            'type=button aria-haspopup=dialog') as guide_button:
+                        tag("span", "新手教程")
+                    guide_button.on("click", guide.open)
                 if dark is not None:
                     appearance_controls(dark)
-        first_review(
-            lambda: focus_in(import_page, ".wb-original-editor .cm-content", scroll=True),
-            lambda: start_example("short"),
-        )
         with ui.element("div").classes("wb-import-formats"):
             tag("p", "可粘贴文字，或导入纯文本（.txt）和 Markdown（.md）。")
             with disclosure("Word、PDF 怎么导入？", "wb-conversion"):
@@ -356,14 +359,15 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
         with ui.element("div").classes("wb-cols"):
             for side, zh in (("original", "原稿"), ("revised", "改稿")):
                 with ui.element("div").classes("wb-field"):
-                    with ui.element("div").classes("wb-field-head"):
+                    with ui.element("div").classes("wb-field-head") as field_head:
+                        if side == "original":
+                            fields_anchor = field_head
                         with ui.element("div").classes("wb-field-title"):
                             ui.icon("description" if side == "original" else "edit_document").props("aria-hidden=true")
                             tag("h2", zh)
                         format_fields[side] = ui.select(state.FORMATS, value="txt").props(
                             f'dense borderless options-dense aria-label="{zh}格式"')
-                    fields[side] = ProseEditor(label=zh, on_commit=lambda text, side=side: show_count(side, text)).classes(
-                        f"wb-paste wb-{side}-editor")
+                    fields[side] = ProseEditor(label=zh, on_commit=lambda text, side=side: show_count(side, text)).classes("wb-paste")
                     with ui.element("div").classes("wb-file-row"):
                         file_picker(f"拖入或选择{zh}", ".txt,.md,.markdown", lambda e, s=side: on_upload(s, e), show_error,
                                     rejected="请选择纯文本或 Markdown 文件。Word 和 PDF 请按上方指引转换。")
@@ -384,14 +388,19 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                 with ui.element("div").classes("wb-help-line"):
                     remember = ui.checkbox("在这台机器保存进度", value=sess.save_enabled)
                     help_icon("本机保存", "勾选后，刷新或用这个浏览器重开时可以继续审阅。换设备时请下载进度文件。")
-            with ui.element("div").classes("wb-import-actions"):
+            with ui.element("div").classes("wb-import-actions") as start_anchor:
                 with ui.element("div").classes("wb-examples").props("role=group aria-label=示例文稿"):
                     with disclosure("打开示例", "wb-example-menu"):
                         button("短文示例", lambda: start_example("short"))
                         button("长文示例", lambda: start_example("long"))
                 start_button = button("开始检查", start_typed, "wb-btn primary")
-        if models is not None:
-            button("模型连接", lambda: models.settings(), "wb-link wb-import-models").props("aria-haspopup=dialog")
+        if guide is not None:
+            recovery = "有本机保存的文稿时，可以点「继续上次审阅」。也可在这里选下载的进度文件，并放回原来的两版文稿。"
+            guide.mount([
+                GuideStep(fields_anchor, "放入两版文稿", "把原稿和改稿分别粘贴到对应的位置，也可以选择文本文件。"),
+                GuideStep(options_target, "恢复审阅进度", recovery, placement="above"),
+                GuideStep(start_anchor, "开始检查或先试用", "两版稿件准备好后，选择「开始检查」。想先练习，可以打开「短文示例」。", placement="above", align="right"),
+            ], guide_button, importing=True, can_generate=models is not None)
 
 
 # ---------------------------------------------------------------- 工作台
@@ -1277,6 +1286,7 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 pending_map()
             with ui.element("aside").classes("wb-side") as decision_anchor:
                 side()
+        opened_guide = False
         if guide is not None:
             steps = []
             if review["changes"]:
@@ -1292,14 +1302,14 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                     "在这里选择本机 CLI 或 API。发送前，核对确认按钮上方的模型和发送范围。",
                     align="right", anchor=export_actions))
             steps.append(GuideStep(more_button, "更多操作", "从这里批量处理、恢复进度，或调整是否在决定后自动前进。", align="right"))
-            guide.mount(steps, shell)
-
-        def locate_initial_change() -> None:
-            shell.client.run_javascript(f"""
-                if (document.activeElement === document.body) getHtmlElement({shell.id})?.focus({{preventScroll: true}});
-            """)
-            document.scroll_to(sess.cur)
-        ui.timer(0.1, locate_initial_change, once=True)
+            opened_guide = guide.mount(steps, shell, can_generate=models is not None)
+        if not opened_guide:
+            def locate_initial_change() -> None:
+                shell.client.run_javascript(f"""
+                    if (document.activeElement === document.body) getHtmlElement({shell.id})?.focus({{preventScroll: true}});
+                """)
+                document.scroll_to(sess.cur)
+            ui.timer(0.1, locate_initial_change, once=True)
     if not historical:
         saving.save()
     if message:
@@ -1322,6 +1332,7 @@ async def index() -> None:
         if isinstance(event.args, str) and event.args in languages:
             language = event.args
             storage[LANGUAGE_KEY] = language
+
     ui.add_head_html(f'<meta name="workbench-language" content="{language}">')
     ui.add_css(STYLE)
     ui.add_head_html(f'<script type="module" src="{PROSE_URL}/prose_history.js"></script>')
@@ -1342,7 +1353,7 @@ async def index() -> None:
     models = ModelDialogs(storage) if loopback(host) and loopback(local_address) and loopback(local_client) else None
     if models is not None:
         client.on_delete(models.dispose)
-    guide = Guide()
+    guide = Guide(storage)
     root = ui.element("div").classes("w-full").props("data-wb-interface")
     root.on("workbench-language", save_language, js_handler="event => emit(event.detail)")
 
@@ -1395,7 +1406,7 @@ async def index() -> None:
         root.clear()
         saved = storage.get(STORE_KEY)
         with root:
-            import_view(sess, show_workbench, dark, interface_language=lambda: language, models=models,
+            import_view(sess, show_workbench, dark, interface_language=lambda: language, guide=guide, models=models,
                         resume=resume_saved if isinstance(saved, dict) else None,
                         saved_title=saved.get("title") if isinstance(saved, dict) else None,
                         saved_at=saved.get("saved_at", "") if isinstance(saved, dict) else "")
