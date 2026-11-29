@@ -11,7 +11,7 @@ import hashlib
 import os
 import secrets
 import warnings
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from copy import copy
 from pathlib import Path
 
@@ -170,7 +170,8 @@ def tip(text: str, help_text: str) -> str:
 # ---------------------------------------------------------------- 载入页
 
 def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
-                interface_language, guide: Guide | None = None, models: ModelDialogs | None = None, resume=None,
+                interface_language: Callable[[], str] = lambda: "zh-CN", guide: Guide | None = None,
+                models: ModelDialogs | None = None, resume=None,
                 saved_title: str | None = None, saved_at: str = "") -> None:
     fields: dict[str, ProseEditor] = {}
     names: dict[str, str | None] = {"original": None, "revised": None}
