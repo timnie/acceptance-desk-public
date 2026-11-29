@@ -1,0 +1,14 @@
+This chapter examines the relationship between online discussion and course grades.
+The sample includes 186 undergraduates from two universities. Data were collected in fall 2025.
+
+The survey shows that more frequent online discussion directly improved final grades.
+Previous research reported a similar pattern (Wang, 2021).
+Of course, it should also be noted that the sample is small, and the conclusion needs further verification.
+
+We used a questionnaire.
+We collected data at two universities.
+After cleaning the data, we retained 172 valid responses, a valid response rate of 92.5%.
+The experiment included three trials.
+
+Discussion activities should suit the course.
+Overall, this finding has important theoretical and practical implications.

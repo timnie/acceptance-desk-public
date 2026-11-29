@@ -1,0 +1,13 @@
+This chapter examines the relationship between online discussion and course grades.
+The sample includes 186 undergraduates from two universities. Data were collected in fall 2025.
+
+The survey suggests that how often students took part in online discussions may be associated with their final grades.
+Previous research [4] reported a similar pattern.
+However, the sample is small, and the conclusion needs further verification.
+
+We used a questionnaire and collected data at two universities.
+After cleaning the data, we retained 172 valid responses.
+The experiment included three trails.
+
+Discussion activities should suit the course.
+This chapter ends with a note on the data sources.

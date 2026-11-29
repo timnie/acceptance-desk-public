@@ -17,6 +17,7 @@ data = [
     (str(root / "workbench/style.css"), "workbench"),
     (str(root / "workbench/assets"), "workbench/assets"),
     (str(root / "workbench/revision_skills"), "workbench/revision_skills"),
+    (str(root / "workbench/examples"), "workbench/examples"),
     (str(root / "acceptance_desk/resources/lexicon.toml"), "acceptance_desk/resources"),
     (str(root / "acceptance_desk/resources/scope_review.md"), "acceptance_desk/resources"),
 ]

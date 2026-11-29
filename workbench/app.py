@@ -37,7 +37,7 @@ from .session import MODEL_FILTER, STORE_KEY, Session
 from acceptance_desk.rule_classifier import RuleClassifier
 
 ROOT = Path(__file__).resolve().parent
-EXAMPLES = ROOT / "examples" if (ROOT / "examples").is_dir() else ROOT.parent / "examples"
+BUNDLED_EXAMPLES = ROOT / "examples"
 STYLE = ROOT / "style.css"
 _beta_model: RuleClassifier | None = None
 desktop_page_setup = None
@@ -56,12 +56,32 @@ APPEARANCES = {"system": None, "light": False, "dark": True}
 FILTER_ZH = {"all": "全部", "pending": "待处理", "flagged": "检查提示", "other": "无提示"}
 MODEL_NAME = "审阅雷达"
 MODEL_FILTER_ZH = "模型优先"
-EXAMPLE_SETS = {"long": ("long_", "社区图书馆使用与阅读习惯（虚构示例）"), "short": ("", "线上讨论与课程成绩（虚构示例）")}
+EXAMPLE_TITLES = {
+    "zh-CN": {"short": "线上讨论与课程成绩（虚构示例）", "long": "社区图书馆使用与阅读习惯（虚构示例）"},
+    "zh-TW": {"short": "線上討論與課程成績（虛構範例）", "long": "社區圖書館使用與閱讀習慣（虛構範例）"},
+    "en": {
+        "short": "Online discussion and course grades (fictional example)",
+        "long": "Community library use and reading habits (fictional example)",
+    },
+}
+
+
 # Microsoft Fluent System Icons: https://github.com/microsoft/fluentui-system-icons
 # MIT license in assets/fluent-LICENSE; the original vectors remain unmodified on disk.
 HISTORY_ICONS = {name: (ROOT / "assets" / f"arrow-{name}.svg").read_text(encoding="utf-8").replace(
     'fill="#212121"', 'fill="currentColor"').replace('<svg ', '<svg aria-hidden="true" focusable="false" ')
     for name in ("undo", "redo")}
+
+
+def load_example(kind: str, language: str) -> tuple[str, dict[str, str], dict[str, str]]:
+    if language == "zh-CN":
+        directory = BUNDLED_EXAMPLES if (BUNDLED_EXAMPLES / "original.txt").is_file() else ROOT.parent / "examples"
+    else:
+        directory = BUNDLED_EXAMPLES / language
+    prefix = "long_" if kind == "long" else ""
+    names = {side: f"{prefix}{side}.txt" for side in ("original", "revised")}
+    texts = {side: (directory / name).read_text(encoding="utf-8") for side, name in names.items()}
+    return EXAMPLE_TITLES[language][kind], names, texts
 
 
 def _audit(original: str, revised: str) -> dict:
@@ -150,7 +170,7 @@ def tip(text: str, help_text: str) -> str:
 # ---------------------------------------------------------------- 载入页
 
 def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
-                models: ModelDialogs | None = None, resume=None,
+                interface_language, models: ModelDialogs | None = None, resume=None,
                 saved_title: str | None = None, saved_at: str = "") -> None:
     fields: dict[str, ProseEditor] = {}
     names: dict[str, str | None] = {"original": None, "revised": None}
@@ -278,13 +298,11 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
         await start(original, revised, title, dict(names), formats)
 
     async def start_example(kind: str) -> None:
-        prefix, title = EXAMPLE_SETS[kind]
-        texts = {side: (EXAMPLES / f"{prefix}{side}.txt").read_text(encoding="utf-8") for side in ("original", "revised")}
         if progress_file is not None:
             progress_error("已选择进度文件。清除后可打开示例，或放入对应文稿来恢复审阅。")
             return
-        await start(texts["original"], texts["revised"], title, {side: f"{prefix}{side}.txt" for side in texts},
-                    dict.fromkeys(texts, "txt"))
+        title, file_names, texts = load_example(kind, interface_language())
+        await start(texts["original"], texts["revised"], title, file_names, dict.fromkeys(texts, "txt"))
 
     with ui.element("main").classes("wb-import") as import_page:
         with ui.element("header").classes("wb-import-head"):
@@ -1295,13 +1313,15 @@ async def index() -> None:
     storage = app.storage.user
     languages = {code for code, _, _ in INTERFACE_LANGUAGES}
 
-    def save_language(event) -> None:
-        if isinstance(event.args, str) and event.args in languages:
-            storage[LANGUAGE_KEY] = event.args
-
     language = storage.get(LANGUAGE_KEY)
     if not isinstance(language, str) or language not in languages:
         language = "zh-CN"
+
+    def save_language(event) -> None:
+        nonlocal language
+        if isinstance(event.args, str) and event.args in languages:
+            language = event.args
+            storage[LANGUAGE_KEY] = language
     ui.add_head_html(f'<meta name="workbench-language" content="{language}">')
     ui.add_css(STYLE)
     ui.add_head_html(f'<script type="module" src="{PROSE_URL}/prose_history.js"></script>')
@@ -1375,7 +1395,7 @@ async def index() -> None:
         root.clear()
         saved = storage.get(STORE_KEY)
         with root:
-            import_view(sess, show_workbench, dark, models=models,
+            import_view(sess, show_workbench, dark, interface_language=lambda: language, models=models,
                         resume=resume_saved if isinstance(saved, dict) else None,
                         saved_title=saved.get("title") if isinstance(saved, dict) else None,
                         saved_at=saved.get("saved_at", "") if isinstance(saved, dict) else "")
