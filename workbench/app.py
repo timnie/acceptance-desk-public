@@ -27,7 +27,7 @@ from .controls import SearchPicker, button, dialog_focus, disclosure, file_picke
 from .export_dialogs import show_export, show_preview
 from .document_pane import DocumentPane
 from .editing import EditorDialog, ProseEditor
-from .guidance import Guide, GuideStep
+from .guidance import Guide
 from .model_connection import loopback
 from .model_dialogs import ModelDialogs, article, show_skill_guidance
 from .next_round import DEFAULT_REVISION_OPTIONS, LAYOUT_OPTIONS, RevisionRequest
@@ -82,6 +82,14 @@ def load_example(kind: str, language: str) -> tuple[str, dict[str, str], dict[st
     names = {side: f"{prefix}{side}.txt" for side in ("original", "revised")}
     texts = {side: (directory / name).read_text(encoding="utf-8") for side, name in names.items()}
     return EXAMPLE_TITLES[language][kind], names, texts
+
+
+def detect_sample_kind(sess: Session) -> str | None:
+    for titles in EXAMPLE_TITLES.values():
+        for kind, title in titles.items():
+            if sess.title == title:
+                return kind
+    return None
 
 
 def _audit(original: str, revised: str) -> dict:
@@ -298,10 +306,12 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
         formats = {side: field.value for side, field in format_fields.items()}
         await start(original, revised, title, dict(names), formats)
 
-    async def start_example(kind: str) -> None:
+    async def start_example(kind: str, *, guided: bool = False) -> None:
         if progress_file is not None:
             progress_error("已选择进度文件。清除后可打开示例，或放入对应文稿来恢复审阅。")
             return
+        if guided and guide is not None:
+            guide.request_guided_sample()
         title, file_names, texts = load_example(kind, interface_language())
         await start(texts["original"], texts["revised"], title, file_names, dict.fromkeys(texts, "txt"))
 
@@ -309,7 +319,9 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
         with ui.element("header").classes("wb-import-head"):
             with ui.element("div").classes("wb-import-title"):
                 ui.icon("edit_note").classes("wb-app-icon").props("aria-hidden=true")
-                tag("h1", "导入文稿")
+                with ui.element("div").classes("wb-import-heading"):
+                    tag("h1", "AI 改稿验收台")
+                    tag("p", "对比原稿与 AI 改稿，逐处核对是否改偏，决定留下哪一句，再导出定稿。", "wb-import-subtitle")
             with ui.element("div").classes("wb-import-tools"):
                 if sess.beta_model is not None:
                     def import_radar() -> None:
@@ -329,6 +341,17 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                     guide_button.on("click", guide.open)
                 if dark is not None:
                     appearance_controls(dark)
+        with ui.element("section").classes("wb-flow-strip").props('aria-label="使用步骤"'):
+            with ui.element("ol").classes("wb-flow-steps"):
+                for step_num, step_text in (
+                    ("1", "放入原稿和 AI 改稿"),
+                    ("2", "逐处决定采用或保留"),
+                    ("3", "预览并导出定稿"),
+                ):
+                    with ui.element("li").classes("wb-flow-step"):
+                        tag("span", step_num, "wb-flow-num").props("aria-hidden=true")
+                        tag("span", step_text)
+            button("用示例体验（1 分钟）", lambda: start_example("short", guided=True), "wb-btn wb-flow-try")
         with ui.element("div").classes("wb-import-formats"):
             tag("p", "可粘贴文字，或导入纯文本（.txt）和 Markdown（.md）。")
             with disclosure("Word、PDF 怎么导入？", "wb-conversion"):
@@ -358,21 +381,23 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                             resume_button.props(remove="disabled")
                 resume_button = button("继续上次审阅", resume_click)
         with ui.element("div").classes("wb-cols"):
-            for side, zh in (("original", "原稿"), ("revised", "改稿")):
+            for side, zh, hint, placeholder in (
+                ("original", "原稿", "修改前 · 你的版本", "直接粘贴原稿正文，或从左侧选文件"),
+                ("revised", "改稿", "修改后 · AI 或他人版本", "直接粘贴 AI 改稿，或从左侧选文件"),
+            ):
                 with ui.element("div").classes("wb-field"):
-                    with ui.element("div").classes("wb-field-head") as field_head:
-                        if side == "original":
-                            fields_anchor = field_head
+                    with ui.element("div").classes("wb-field-head"):
                         with ui.element("div").classes("wb-field-title"):
                             ui.icon("description" if side == "original" else "edit_document").props("aria-hidden=true")
                             tag("h2", zh)
+                            tag("span", hint, "wb-field-hint")
                         format_fields[side] = ui.select(state.FORMATS, value="txt").props(
                             f'dense borderless options-dense aria-label="{zh}格式"')
                     fields[side] = ProseEditor(label=zh, on_commit=lambda text, side=side: show_count(side, text)).classes("wb-paste")
                     with ui.element("div").classes("wb-file-row"):
                         file_picker(f"拖入或选择{zh}", ".txt,.md,.markdown", lambda e, s=side: on_upload(s, e), show_error,
                                     rejected="请选择纯文本或 Markdown 文件。Word 和 PDF 请按上方指引转换。")
-                        file_labels[side] = ui.label("可直接粘贴正文").classes("wb-file-name").props("aria-live=polite")
+                        file_labels[side] = ui.label(placeholder).classes("wb-file-name").props("aria-live=polite")
                         counts[side] = ui.label("0 字").classes("wb-file-count")
         error = tag("div", "", "wb-err").props("role=alert")
         with ui.element("div").classes("wb-import-footer"):
@@ -389,19 +414,14 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                 with ui.element("div").classes("wb-help-line"):
                     remember = ui.checkbox("在这台机器保存进度", value=sess.save_enabled)
                     help_icon("本机保存", "勾选后，刷新或用这个浏览器重开时可以继续审阅。换设备时请下载进度文件。")
-            with ui.element("div").classes("wb-import-actions") as start_anchor:
+            with ui.element("div").classes("wb-import-actions"):
                 with ui.element("div").classes("wb-examples").props("role=group aria-label=示例文稿"):
                     with disclosure("打开示例", "wb-example-menu"):
                         button("短文示例", lambda: start_example("short"))
                         button("长文示例", lambda: start_example("long"))
                 start_button = button("开始检查", start_typed, "wb-btn primary")
         if guide is not None:
-            recovery = "有本机保存的文稿时，可以点「继续上次审阅」。也可在这里选下载的进度文件，并放回原来的两版文稿。"
-            guide.mount([
-                GuideStep(fields_anchor, "放入两版文稿", "把原稿和改稿分别粘贴到对应的位置，也可以选择文本文件。"),
-                GuideStep(options_target, "恢复审阅进度", recovery, placement="above"),
-                GuideStep(start_anchor, "开始检查或先试用", "两版稿件准备好后，选择「开始检查」。想先练习，可以打开「短文示例」。", placement="above", align="right"),
-            ], guide_button, importing=True, can_generate=models is not None)
+            guide.mount_import(guide_button, try_example=lambda: start_example("short", guided=True))
 
 
 # ---------------------------------------------------------------- 工作台
@@ -483,7 +503,12 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
         if focus:
             focus_in(decision_anchor, focus, scroll=True)
 
-    document = DocumentPane(sess, hints, select)
+    def on_document_select(cid: str, *, scroll: bool = False) -> None:
+        select(cid, scroll=scroll)
+        if guide is not None:
+            guide.notify("inspected", detail="已切换到另一处修改，也可点顶部「并排对校」左右对照两版原文。")
+
+    document = DocumentPane(sess, hints, on_document_select)
 
     def after_change(ids: list[str]) -> None:
         saving.save()
@@ -534,6 +559,8 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
         if nxt:
             message += f" 已定位到第 {view.number(nxt)} 处。"
         review_feedback.set_text(message)
+        if guide is not None and status != "pending":
+            guide.notify("decided")
 
     def undo(direction: str = "undo", *, from_toolbar: bool = False) -> None:
         note_sessions.clear()
@@ -593,6 +620,8 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
         select(cid, scroll=True)
         if not was_open:
             focus_in(navigation, '.wb-row[aria-current="true"]')
+        if guide is not None:
+            guide.notify("inspected", detail="已通过目录定位到另一处修改，也可点顶部「并排对校」左右对照全文。")
 
     def search_changes(value: str) -> None:
         sess.search = value or ""
@@ -604,6 +633,8 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
 
     def step(delta: int, *, focus: str = ".wb-decision-title") -> None:
         select(state.step(sess.order, sess.visible(), sess.cur, delta), scroll=True, focus=focus)
+        if guide is not None:
+            guide.notify("inspected")
 
     def batch_dialog(status: str) -> None:
         targets = state.batch_targets(review, sess.visible())
@@ -868,6 +899,7 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 tag("h3", "未提交的编辑草稿", "wb-msg")
                 tag("p", html.escape(sess.drafts[cid]), "wb-archived-note").props("translate=no")
             return
+        tag("div", "决定这一处留下哪句", "wb-decide-label")
         with ui.element("div").classes("wb-decide"):
             for choice, label, control in (("accepted", "采用改稿", "wb-accept"), ("rejected", "保留原稿", "wb-reject")):
                 pressed = status == choice
@@ -882,9 +914,9 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 tag("button", "改回待定", "wb-link").on("click", lambda: decide(cid, "pending"))
         with ui.element("div").classes("wb-fb"):
             with ui.element("div").classes("wb-help-line"):
-                tag("span", "修改意见", "wb-msg")
+                tag("span", "给 AI 的修改意见（可选）", "wb-msg")
                 help_icon("修改意见", "像聊天一样写清要改什么、怎么改。生成新稿时全部自动发送，优先于之前的采用、保留原稿和自行编辑。")
-            tag("p", "直接告诉模型怎么改。建议自动保存，发送时优先于之前的取舍。", "wb-msg")
+            tag("p", "只做人工验收时可留空。写下的意见会自动保存，生成新稿时一并发送。", "wb-msg")
             area = ProseEditor(dec["note"], label="修改意见", on_commit=lambda value: save_note(cid, value)).classes("wb-note-editor")
             note_editor = area
 
@@ -893,7 +925,7 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 finish_note(cid)
 
             area.on("focusout", note_blurred, [])
-            button("交给模型修改", lambda: open_generation(), "wb-btn primary wb-note-send")
+            button("交给模型修改", lambda: open_generation(), "wb-btn wb-note-send")
             tag("p", "将汇总本文全部修改建议，核对模型后发送。", "wb-msg")
         if cid in sess.drafts:
             button("继续编辑草稿", lambda: edit_dialog(c, from_draft=True), "wb-link wb-draft-trigger")
@@ -956,6 +988,8 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
     # ------------------------------ 导出
 
     async def export_dialog() -> None:
+        if guide is not None:
+            guide.notify("exported")
         await save_progress()
         dialog = show_export(sess, review, generate=open_generation if models is not None else None)
         dialog_focus(dialog, shell, ".wb-export")
@@ -967,6 +1001,8 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
         nonlocal generation_dialog, opening_generation
         if opening_generation or (generation_dialog is not None and not generation_dialog.is_deleted):
             return
+        if guide is not None:
+            guide.notify("exported")
         opening_generation = True
         try:
             await save_progress()
@@ -1065,6 +1101,8 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
         dialog.open()
 
     def preview_dialog() -> None:
+        if guide is not None:
+            guide.notify("exported")
         saving.save()
         dialog = show_preview(sess, review)
         dialog_focus(dialog, shell, ".wb-preview-trigger")
@@ -1086,15 +1124,15 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
 
     @ui.refreshable
     def display_switch() -> None:
-        with ui.element("div").classes("wb-view-controls"):
-            displays = {"proof": "连续正文", "compare": "并排对校"}
-            if sess.unpaired_rewrite:
-                displays = {"drafts": "全文对照", **displays}
-            segmented(displays, sess.display, switch_display)
-            button("预览", preview_dialog, "wb-btn wb-toolbar-action wb-preview-trigger")
-            help_icon("修订标记", "下划线表示新增，删除线表示删去；两者相邻表示替换。排版变化单独提示。")
-            if not historical:
-                history_controls()
+        displays = {"proof": "连续正文", "compare": "并排对校"}
+        if sess.unpaired_rewrite:
+            displays = {"drafts": "全文对照", **displays}
+        segmented(displays, sess.display, switch_display)
+        button("预览", preview_dialog, "wb-btn wb-toolbar-action wb-preview-trigger").props(
+            'title="预览按当前决定合并后的完整文稿"')
+        help_icon("修订标记", "下划线表示新增，删除线表示删去；两者相邻表示替换。排版变化单独提示。")
+        if not historical:
+            history_controls()
 
     def switch_display(value: str) -> None:
         changes_review_controls = "drafts" in (sess.display, value)
@@ -1106,6 +1144,8 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
         pending_map.refresh()
         saving.save()
         display_switch.refresh()
+        if guide is not None:
+            guide.notify("inspected")
 
     def radar_summary() -> str:
         total = len(sess.order)
@@ -1199,14 +1239,16 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                                 'type=button aria-label="审阅雷达说明" aria-haspopup=dialog')
                         elif sess.report["run"]["mode"] == "rules_only":
                             tag("span", tip("规则模式", "语义模型没有加载，本次只用词表规则检查。"), "wb-mode")
-            display_switch()
+            with ui.element("div").classes("wb-view-controls") as view_controls_anchor:
+                display_switch()
             with ui.element("div").classes("wb-bar-side end") as export_actions:
                 if not historical:
                     button("", save_progress, "wb-save-status").bind_content_from(saving, "message").props(
                         'aria-label="保存进度" title="保存进度（⌘/Ctrl+S）"')
                 progress()
                 export_class = "wb-btn wb-toolbar-action" if models is not None else "wb-btn wb-toolbar-action primary"
-                export_button = button("导出", export_dialog, export_class + " wb-export").props("aria-haspopup=dialog")
+                export_button = button("导出", export_dialog, export_class + " wb-export").props(
+                    'aria-haspopup=dialog title="导出合并后的文稿、修改意见、审阅记录或进度文件"')
                 if models is not None:
                     generate_button = button("生成新稿", open_generation,
                                              "wb-btn wb-toolbar-action primary wb-generate").props(
@@ -1239,9 +1281,11 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                             menu_items.append(menu_toggle("在本机保存进度", sess.save_enabled, set_save))
                             if guide is not None:
                                 ui.separator()
-                                menu_items.append(menu_action("新手教程…", guide.open))
+                                menu_items.append(menu_action("新手教程…", guide.restart_walkthrough))
                         menu_navigation(more_menu, menu_items)
         review_feedback = ui.label("").classes("wb-sr-only").props("role=status aria-live=polite")
+        walkthrough_strip = ui.element("section").classes("wb-walkthrough").props('aria-label="三步上手引导"')
+        walkthrough_strip.set_visibility(False)
         with ui.element("main").classes("wb-main") as main_panel:
             button("", lambda: toggle_navigation(False), "wb-nav-backdrop").props('tabindex=-1 aria-hidden=true')
             with ui.element("nav").classes("wb-nav") as navigation:
@@ -1287,30 +1331,27 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 pending_map()
             with ui.element("aside").classes("wb-side") as decision_anchor:
                 side()
-        opened_guide = False
         if guide is not None:
-            steps = []
-            if review["changes"]:
-                steps.extend([
-                    GuideStep(document_anchor, "定位一处修改", "选择正文里的改动标记，或从修改目录筛选。窄屏可从左上角打开目录。"),
-                    GuideStep(decision_anchor, "逐处决定", "采用或保留后可继续下一处。用 Option／Alt＋方向键定位，按 ⌘／Ctrl＋Z 撤销决定并回到该处。", placement="inside", align="right"),
-                ])
-            steps.append(GuideStep(export_button, "预览与导出", "用「预览」查看合并结果。用「导出」下载文稿、修改意见或进度文件。",
-                                   align="right", anchor=export_actions))
-            if models is not None:
-                steps.append(GuideStep(
-                    generate_button, "连接模型并生成新稿",
-                    "在这里选择本机 CLI 或 API。发送前，核对确认按钮上方的模型和发送范围。",
-                    align="right", anchor=export_actions))
-            steps.append(GuideStep(more_button, "更多操作", "从这里批量处理、恢复进度，或调整是否在决定后自动前进。", align="right"))
-            opened_guide = guide.mount(steps, shell, can_generate=models is not None)
-        if not opened_guide:
-            def locate_initial_change() -> None:
-                shell.client.run_javascript(f"""
-                    if (document.activeElement === document.body) getHtmlElement({shell.id})?.focus({{preventScroll: true}});
-                """)
-                document.scroll_to(sess.cur)
-            ui.timer(0.1, locate_initial_change, once=True)
+            guide.mount_workbench(
+                shell,
+                walkthrough_strip,
+                targets={
+                    "decide": (decision_anchor,),
+                    "inspect": (view_controls_anchor, navigation),
+                    "export": (export_actions,),
+                },
+                has_changes=bool(review["changes"]),
+                sample_kind=detect_sample_kind(sess),
+                change_document=change_document,
+            )
+
+        def locate_initial_change() -> None:
+            shell.client.run_javascript(f"""
+                if (document.activeElement === document.body) getHtmlElement({shell.id})?.focus({{preventScroll: true}});
+            """)
+            document.scroll_to(sess.cur)
+
+        ui.timer(0.1, locate_initial_change, once=True)
     if not historical:
         saving.save()
     if message:
