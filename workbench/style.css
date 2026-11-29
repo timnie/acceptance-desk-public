@@ -339,6 +339,7 @@ body:has(.wb-import){background:var(--canvas)}
 
 .q-dialog__inner:has(> .wb-guide-welcome){opacity:1!important;transform:none!important;transition:none!important}
 .q-dialog__inner > .wb-guide-welcome{pointer-events:auto!important;width:480px;gap:14px}
+.wb-guide-welcome-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .wb-guide-welcome h2{margin:0;font-size:21px;font-weight:650;line-height:28px}
 .wb-guide-welcome .wb-actions{margin-top:4px}
 .wb-welcome-demo{display:grid;gap:8px;padding:12px 14px;background:var(--inset);border:1px solid var(--hair);border-radius:12px}

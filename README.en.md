@@ -66,9 +66,9 @@ Review and export run locally. The desktop app sends the manuscript and feedback
 
 | Original manuscript | AI revision |
 | --- | --- |
-| 问卷结果**可能**说明，线上讨论频率与期末成绩**相关**。 | 问卷结果说明，线上讨论频率**直接导致**了期末成绩的提升。 |
+| The survey suggests that how often students took part in online discussions **may be associated with** their final grades. | The survey shows that more frequent online discussion **directly caused** higher final grades. |
 
-The original reports an association. The revision claims that participating more often *caused* grades to improve. Open the [fictional sample pair](examples/) to review the change alongside the surrounding paragraph.
+The original reports an association. The revision claims that participating more often *caused* grades to improve. Open the built-in sample (available in Simplified Chinese, Traditional Chinese, and English) to review the change alongside the surrounding paragraph.
 
 ## Run from source
 

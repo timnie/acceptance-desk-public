@@ -142,7 +142,7 @@ document.addEventListener('click', event => {
     const button = event.target.closest('button[data-wb-language]');
     if (!button || !languages.has(button.dataset.wbLanguage)) return;
     language = button.dataset.wbLanguage;
-    button.closest('[data-wb-interface]')?.dispatchEvent(
+    (button.closest('[data-wb-interface]') ?? document.querySelector('[data-wb-interface]'))?.dispatchEvent(
         new CustomEvent('workbench-language', { detail: language })
     );
     applyLanguage();

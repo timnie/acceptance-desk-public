@@ -552,4 +552,7 @@ export const messages = [
     ["AI 新增", "AI 新增", "added by AI"],
     ["左列原稿、右列改稿，点编号在右侧决定", "左列原稿、右列改稿，點編號在右側決定", "Original on left, AI draft on right; click a number to decide"],
     ["点带编号的改动可在右侧决定", "點帶編號的改動可在右側決定", "click any numbered edit to decide on the right"],
+    ["线上讨论与课程成绩（虚构示例）", "線上討論與課程成績（虛構範例）", "Online discussion and course grades (fictional example)"],
+    ["社区图书馆使用与阅读习惯（虚构示例）", "社區圖書館使用與閱讀習慣（虛構範例）", "Community library use and reading habits (fictional example)"],
+    ["已切换界面语言；当前示例包含手写编辑或意见，保留当前正文。", "已切換界面語言；當前範例包含手寫編輯或意見，保留當前正文。", "Interface language updated. Kept current sample text because it contains custom edits or notes."],
 ];

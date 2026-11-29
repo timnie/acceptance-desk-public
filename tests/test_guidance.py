@@ -157,5 +157,71 @@ def test_locale_messages_has_unique_entries_and_covers_new_guidance():
         "导入我的文稿",
         "给 AI 的修改意见（可选）",
         "标记说明：",
+        "线上讨论与课程成绩（虚构示例）",
+        "社区图书馆使用与阅读习惯（虚构示例）",
     ):
         assert key in sources, f"missing translation for {key}"
+
+
+def test_localized_examples_cover_all_three_languages_and_switch_cleanly():
+    from acceptance_desk import audit
+    from review_ui import state
+    from workbench.app import (
+        EXAMPLE_TITLES,
+        apply_example_language,
+        can_switch_example_language,
+        detect_sample,
+        load_example,
+    )
+    from workbench.session import Session
+
+    for lang in ("zh-CN", "zh-TW", "en"):
+        for kind, expected_count in (("short", 8), ("long", 13)):
+            title, names, texts = load_example(kind, lang)
+            assert title == EXAMPLE_TITLES[lang][kind]
+            report = audit(texts["original"], texts["revised"], mode="rules_only")
+            assert len(report["changes"]) == expected_count
+            if lang == "zh-TW":
+                assert "髮現" not in texts["revised"]
+                assert "系數" not in texts["original"] and "系數" not in texts["revised"]
+
+    sess = Session({})
+    title_cn, names_cn, texts_cn = load_example("short", "zh-CN")
+    sess.load(
+        texts_cn["original"],
+        texts_cn["revised"],
+        audit(texts_cn["original"], texts_cn["revised"], mode="rules_only"),
+        title=title_cn,
+        names=names_cn,
+        formats={"original": "txt", "revised": "txt"},
+    )
+    assert detect_sample(sess) == ("zh-CN", "short")
+    assert can_switch_example_language(sess) is True
+
+    sess.decide("c001", "rejected")
+    sess.display = "compare"
+    sess.cur = "c002"
+    assert can_switch_example_language(sess) is True
+
+    for target in ("zh-TW", "en", "zh-CN"):
+        t, n, tx = load_example("short", target)
+        rep = audit(tx["original"], tx["revised"], mode="rules_only")
+        apply_example_language(sess, "short", target, rep, t, n, tx)
+        assert detect_sample(sess) == (target, "short")
+        assert sess.display == "compare"
+        assert sess.cur == "c002"
+        assert sess.by_id["c001"]["decision"]["status"] == "rejected"
+        assert sess.by_id["c001"]["decision"]["final_text"] == sess.by_id["c001"]["original"]["text"]
+
+    state.set_note(sess.review, "c002", "自定义意见")
+    assert can_switch_example_language(sess) is False
+
+
+def test_walkthrough_preserves_stage_on_language_switch():
+    storage: dict[str, str] = {}
+    wt = WalkthroughState(storage)
+    assert wt.enter_workbench(has_changes=True, sample_kind="short") is True
+    assert wt.record("decided") is True
+    assert wt.stage == "inspect"
+    assert wt.enter_workbench(has_changes=True, sample_kind="short", preserve=True) is True
+    assert wt.stage == "inspect"

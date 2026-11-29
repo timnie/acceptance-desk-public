@@ -61,7 +61,13 @@ class WalkthroughState:
         self.sample_kind = sample_kind
         self._force_on_next_enter = True
 
-    def enter_workbench(self, *, has_changes: bool, sample_kind: Literal["short", "long"] | None = None) -> bool:
+    def enter_workbench(
+        self,
+        *,
+        has_changes: bool,
+        sample_kind: Literal["short", "long"] | None = None,
+        preserve: bool = False,
+    ) -> bool:
         self.sample_kind = sample_kind
         forced = self._force_on_next_enter
         self._force_on_next_enter = False
@@ -69,6 +75,8 @@ class WalkthroughState:
             self.stage = None
             self.last_feedback = ""
             return False
+        if preserve:
+            return self.stage is not None
         if forced or self.storage.get(WALKTHROUGH_KEY) != "done":
             self.stage = "decide"
             self.last_feedback = ""
@@ -176,6 +184,7 @@ class Guide:
         has_changes: bool,
         sample_kind: Literal["short", "long"] | None = None,
         change_document: Callable | None = None,
+        preserve: bool = False,
     ) -> None:
         """工作台绑定非阻塞实操引导条。不抢占键盘焦点，不遮挡按钮。"""
         self._clear_highlights()
@@ -188,7 +197,7 @@ class Guide:
         self._has_changes = has_changes
         self._sample_kind = sample_kind
         self._change_document = change_document
-        self.walkthrough.enter_workbench(has_changes=has_changes, sample_kind=sample_kind)
+        self.walkthrough.enter_workbench(has_changes=has_changes, sample_kind=sample_kind, preserve=preserve)
         self._render_strip()
 
     def request_guided_sample(self) -> None:
@@ -246,7 +255,13 @@ class Guide:
 
         with ui.dialog().props('aria-label="新手教程"') as dialog:
             with ui.element("div").classes("wb-dialog wb-guide-welcome"):
-                tag("h2", "AI 改完稿，先在这里逐处验收")
+                with ui.element("div").classes("wb-guide-welcome-head"):
+                    tag("h2", "AI 改完稿，先在这里逐处验收")
+                    with ui.element("div").classes("wb-languages").props('role=group aria-label="界面语言"'):
+                        for locale, label, name in (("zh-CN", "简", "简体中文"), ("zh-TW", "繁", "繁體中文"), ("en", "EN", "English")):
+                            tag("button", label).props(
+                                f'type=button data-wb-language={locale} lang={locale} '
+                                f'aria-label="{name}" title="{name}" aria-pressed={str(locale == "zh-CN").lower()}')
                 tag("p", "把你写的原稿和 AI 改稿放在一起，逐处核对它有没有改偏，决定留下哪一句，最后一键合并成定稿。")
                 with ui.element("div").classes("wb-welcome-demo"):
                     with ui.element("div").classes("wb-welcome-demo-row"):

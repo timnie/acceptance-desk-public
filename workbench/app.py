@@ -84,12 +84,56 @@ def load_example(kind: str, language: str) -> tuple[str, dict[str, str], dict[st
     return EXAMPLE_TITLES[language][kind], names, texts
 
 
-def detect_sample_kind(sess: Session) -> str | None:
-    for titles in EXAMPLE_TITLES.values():
+def detect_sample(sess: Session) -> tuple[str, str] | None:
+    for lang, titles in EXAMPLE_TITLES.items():
         for kind, title in titles.items():
             if sess.title == title:
-                return kind
+                return lang, kind
     return None
+
+
+def detect_sample_kind(sess: Session) -> str | None:
+    sample = detect_sample(sess)
+    return sample[1] if sample is not None else None
+
+
+def can_switch_example_language(sess: Session) -> bool:
+    if sess.review is None or sess.rounds or sess.drafts:
+        return False
+    for change in sess.review["changes"]:
+        dec = change["decision"]
+        if dec["status"] not in ("pending", "accepted", "rejected"):
+            return False
+        if (dec.get("note") or "").strip():
+            return False
+    return True
+
+
+def apply_example_language(sess: Session, kind: str, target_language: str, report: dict,
+                           title: str, file_names: dict[str, str], texts: dict[str, str]) -> None:
+    decisions = {
+        c["id"]: c["decision"]["status"]
+        for c in (sess.review["changes"] if sess.review is not None else ())
+        if c["decision"]["status"] in ("accepted", "rejected")
+    }
+    prev_cur = sess.cur
+    prev_display = sess.display
+    prev_flt = sess.flt
+    prev_auto = sess.auto_advance
+    prev_save = sess.save_enabled
+    sess.load(texts["original"], texts["revised"], report, title=title, names=file_names,
+              formats=dict.fromkeys(texts, "txt"))
+    sess.display = prev_display
+    sess.auto_advance = prev_auto
+    sess.save_enabled = prev_save
+    for cid, status in decisions.items():
+        if cid in sess.by_id:
+            state.set_decision(sess.review, cid, status)
+    if prev_flt in FILTER_ZH:
+        sess.flt = prev_flt
+    if prev_cur in sess.by_id:
+        sess.cur = prev_cur
+    sess.persist()
 
 
 def _audit(original: str, revised: str) -> dict:
@@ -364,7 +408,16 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
         if resume is not None:
             with ui.element("section").classes("wb-resume"):
                 with ui.element("div"):
-                    ui.label(saved_title or "本机保存的文稿").classes("wb-resume-title").props("translate=no" if saved_title else "")
+                    is_builtin_title = any(saved_title in titles.values() for titles in EXAMPLE_TITLES.values())
+                    display_title = saved_title or "本机保存的文稿"
+                    if is_builtin_title:
+                        sample_kind = next(
+                            kind for titles in EXAMPLE_TITLES.values()
+                            for kind, title in titles.items() if title == saved_title
+                        )
+                        display_title = EXAMPLE_TITLES["zh-CN"][sample_kind]
+                    ui.label(display_title).classes("wb-resume-title").props(
+                        "translate=no" if saved_title and not is_builtin_title else "")
                     if isinstance(saved_at, str) and saved_at:
                         ui.label(f"最近保存 {saved_at}").classes("wb-msg")
                 async def resume_click() -> None:
@@ -428,7 +481,7 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
 
 def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.dark_mode | None = None, *,
                    guide: Guide | None = None, models: ModelDialogs | None = None, rerender=None,
-                   switch_round=None, viewed_round: int | None = None) -> None:
+                   switch_round=None, viewed_round: int | None = None, preserve_guide: bool = False) -> None:
     review = sess.review
     historical = viewed_round is not None
     round_index = viewed_round if historical else len(sess.rounds)
@@ -1343,6 +1396,7 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 has_changes=bool(review["changes"]),
                 sample_kind=detect_sample_kind(sess),
                 change_document=change_document,
+                preserve=preserve_guide,
             )
 
         def locate_initial_change() -> None:
@@ -1369,11 +1423,32 @@ async def index() -> None:
     if not isinstance(language, str) or language not in languages:
         language = "zh-CN"
 
-    def save_language(event) -> None:
+    viewing_historical = False
+
+    async def switch_loaded_example(target: str) -> None:
+        sample = detect_sample(sess)
+        if sample is None or sample[0] == target:
+            return
+        if not can_switch_example_language(sess):
+            ui.notify("已切换界面语言；当前示例包含手写编辑或意见，保留当前正文。", timeout=5000)
+            return
+        _, kind = sample
+        title, file_names, texts = load_example(kind, target)
+        report = await run.io_bound(_audit, texts["original"], texts["revised"])
+        if language != target or sess.review is None or viewing_historical:
+            return
+        if detect_sample(sess) != sample or not can_switch_example_language(sess):
+            return
+        apply_example_language(sess, kind, target, report, title, file_names, texts)
+        show_workbench(preserve_guide=True)
+
+    async def save_language(event) -> None:
         nonlocal language
         if isinstance(event.args, str) and event.args in languages:
             language = event.args
             storage[LANGUAGE_KEY] = language
+            if sess.review is not None and not viewing_historical:
+                await switch_loaded_example(language)
 
     ui.add_head_html(f'<meta name="workbench-language" content="{language}">')
     ui.add_css(STYLE)
@@ -1399,13 +1474,16 @@ async def index() -> None:
     root = ui.element("div").classes("w-full").props("data-wb-interface")
     root.on("workbench-language", save_language, js_handler="event => emit(event.detail)")
 
-    def show_workbench(message: str | None = None) -> None:
+    def show_workbench(message: str | None = None, *, preserve_guide: bool = False) -> None:
+        nonlocal viewing_historical
+        viewing_historical = False
         root.clear()
         with root:
             workbench_view(sess, show_import, message, dark, guide=guide, models=models, rerender=show_workbench,
-                           switch_round=show_round)
+                           switch_round=show_round, preserve_guide=preserve_guide)
 
     async def show_round(index: int) -> None:
+        nonlocal viewing_historical
         if index == len(sess.rounds):
             show_workbench()
             return
@@ -1422,6 +1500,7 @@ async def index() -> None:
         if tuple(root.default_slot.children) != source_view:
             return
         history.rounds = sess.rounds
+        viewing_historical = True
         root.clear()
         with root:
             workbench_view(history, show_import, dark=dark, switch_round=show_round, viewed_round=index)
@@ -1439,10 +1518,18 @@ async def index() -> None:
         except (KeyError, TypeError, ValueError, ReviewDataError, state.ReviewError):
             ui.notify("本机进度没能恢复，存档仍保留。", type="warning", timeout=0)
             return False
+        sample = detect_sample(sess)
+        if sample is not None and sample[0] != language and can_switch_example_language(sess):
+            _, kind = sample
+            title, file_names, texts = load_example(kind, language)
+            localized_report = await run.io_bound(_audit, texts["original"], texts["revised"])
+            apply_example_language(sess, kind, language, localized_report, title, file_names, texts)
         show_workbench(message)
         return True
 
     def show_import() -> None:
+        nonlocal viewing_historical
+        viewing_historical = False
         client.desktop_autosave = None
         sess.review = None
         root.clear()
