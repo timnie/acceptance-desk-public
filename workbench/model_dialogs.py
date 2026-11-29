@@ -10,14 +10,14 @@ from nicegui import run, ui
 
 from acceptance_desk.feedback import SCOPE_LABELS
 
-from .controls import SearchPicker, button, disclosure, focus_in, segmented, tag
+from .controls import SearchPicker, button, disclosure, file_picker, focus_in, help_icon, segmented, tag
 from .downloads import download_content
 from .model_catalog import API_PRESETS, API_PROTOCOLS, TIER_LABELS, api_efforts, claude_models, effort_label
 from .model_cli import CLIS
 from .model_connection import API_PROVIDERS, LOCAL_PROVIDERS, TEST_PROMPT, Connection, ConnectionError, validate_api_url
 from .next_round import (DEFAULT_REVISION_INSTRUCTIONS, LAYOUT_OPTIONS, MAX_REVISION_INSTRUCTIONS, PENDING_VERSIONS,
                          CandidateCheck, RevisionRequest, generate_revision)
-from .revision_references import REVISION_REFERENCES
+from .revision_references import RevisionSkill, import_skill, revision_skills
 from .view import number
 
 PREFERENCES_KEY = "workbench_model_preferences"
@@ -97,7 +97,7 @@ class ModelDialogs:
         self.catalogs.clear()
 
     def settings(self, on_selected=None, *, focus_back=None, panel=None, go_back=None, local_review: str = "",
-                 navigation=()) -> None:
+                 navigation=(), additional_fields=None) -> None:
         original = self.connection
         local_provider = self.selected if self.selected in LOCAL_PROVIDERS else "codex"
         api_provider = self.selected if self.selected in API_PROVIDERS else "deepseek"
@@ -295,7 +295,7 @@ class ModelDialogs:
                         self.use(connection)
                         if panel is not None:
                             dialog.props(remove="persistent")
-                            on_selected()
+                            await on_selected()
                             return
                         ui.notify("已选为生成模型。可在「生成新稿」核对后发送。")
                         dialog.close()
@@ -331,6 +331,8 @@ class ModelDialogs:
             async def use_connection() -> None:
                 await check("apply")
 
+            if additional_fields is not None:
+                additional_fields()
             with ui.element("div").classes("wb-actions wb-end wb-model-actions"):
                 actions = [button("返回" if panel is not None else "取消", go_back if panel is not None else dialog.close)]
                 if not is_api:
@@ -397,13 +399,12 @@ class ModelDialogs:
         editing_model = False
         executions = ()
         retry_status = ""
+        selected_skills: dict[str, RevisionSkill] = {}
 
         def move(index: int, *, configure: bool = False) -> None:
             nonlocal stage, editing_model, error
             if dialog.is_deleted or dialog.props.get("persistent"):
                 return
-            if index == 2 and self.connection is None:
-                index = 1
             if index == stage and configure == editing_model:
                 return
             stage, editing_model, error = index, configure, ""
@@ -434,7 +435,65 @@ class ModelDialogs:
                 if error:
                     content.refresh()
                     return
+            if index == 2:
+                if self.connection is None:
+                    move(1)
+                    return
+                request = replace(request, skills=tuple(selected_skills.values()))
             move(index)
+
+        def skill_picker() -> None:
+            def summary_text() -> str:
+                return f"Skills（可选） · 已选 {len(selected_skills)} 项"
+
+            def toggle_skill(skill: RevisionSkill, enabled: bool) -> None:
+                if enabled:
+                    selected_skills[skill.label] = skill
+                else:
+                    selected_skills.pop(skill.label, None)
+                summary.set_content(summary_text())
+
+            @ui.refreshable
+            def rows() -> None:
+                for skill in revision_skills(self.storage).values():
+                    with ui.element("div").classes("wb-skill-row"):
+                        with ui.element("div").classes("wb-help-line"):
+                            ui.checkbox(skill.label, value=skill.label in selected_skills, on_change=(
+                                lambda event, skill=skill: toggle_skill(skill, event.value)
+                            )).props("dense")
+                            if skill.display_name:
+                                ui.label("官方推荐").classes("wb-skill-recommendation")
+                        ui.label(skill.display_description or skill.description).classes("wb-msg")
+                        with disclosure(f"查看「{skill.label}」的正文"):
+                            article(skill.body)
+
+            def upload_error(message: str) -> None:
+                if not status.is_deleted:
+                    status.classes(add="wb-err")
+                    status.set_text(message)
+
+            async def upload(event) -> None:
+                try:
+                    skill = import_skill(self.storage, event.file.name, await event.file.read())
+                except ValueError as exc:
+                    upload_error(str(exc))
+                    return
+                except OSError:
+                    upload_error("读取或保存 SKILL.md 失败，请重试。")
+                    return
+                if not status.is_deleted:
+                    rows.refresh()
+                    status.classes(remove="wb-err")
+                    status.set_text(f"「{skill.label}」已在本地列表中。勾选后用于本次改稿。")
+
+            with disclosure(summary_text(), "wb-skill-picker") as summary:
+                rows()
+                file_picker("导入本地 Skill", ".md", upload, upload_error,
+                            rejected="请选择单个 SKILL.md 文件。")
+                status = ui.label("").classes("wb-msg").props("role=status")
+
+        async def confirm() -> None:
+            await select_step(2)
 
         async def generate(*, connection: Connection) -> None:
             nonlocal working, candidate, candidate_check, error, connection_used, executions, retry_status, request
@@ -543,7 +602,12 @@ class ModelDialogs:
         @ui.refreshable
         def content() -> None:
             note_summary = f"{len(request.author_notes)} 条修改建议"
-            tag("h3", "候选稿预览" if candidate else "生成新稿", "wb-candidate-title").props("tabindex=-1")
+            with ui.element("div").classes("wb-help-line wb-revision-heading"):
+                tag("h3", "候选稿预览" if candidate else "生成新稿", "wb-candidate-title").props("tabindex=-1")
+                if stage == 1:
+                    help_icon("Skills", "可以导入第三方提供的 Skill，也可以导入自己写的 Skill。"
+                              "选择 UTF-8 格式的 SKILL.md，再勾选本次要用的指引。"
+                              "也可以保持零勾选，直接生成新稿。")
             connection = connection_used if candidate or working else self.connection
             if (working or candidate) and connection is not None:
                 ui.label(connection.destination).classes("wb-msg wb-model-status")
@@ -625,27 +689,19 @@ class ModelDialogs:
                 return
             step_buttons = []
             with ui.element("ol").classes("wb-steps").props('aria-label="生成步骤"'):
-                for index, title in enumerate(("修订", "模型", "确认")):
+                for index, title in enumerate(("修订", "模型与Skills", "确认")):
                     style = "current" if stage == index else "done" if stage > index else ""
                     with ui.element("li"):
                         step_button = button(title, lambda index=index: select_step(index), f"wb-step {style}")
                         step_button.props(f'type=button aria-current={"step" if stage == index else "false"}')
                         step_buttons.append(step_button)
 
-            heading = ("确定修订范围", "选择生成用的模型", "核对并发送")[stage]
+            heading = ("确定修订范围", "选择模型和 Skills", "核对并发送")[stage]
             tag("h4", heading, "wb-stage-title").props("tabindex=-1")
             if stage == 0:
                 def update_option(key: str, value) -> None:
                     if not preparing and stage == 0:
                         options[key] = value
-
-                def toggle_reference(key: str, enabled: bool) -> None:
-                    selected = set(options["reference_ids"])
-                    if enabled:
-                        selected.add(key)
-                    else:
-                        selected.discard(key)
-                    update_option("reference_ids", tuple(ref for ref in REVISION_REFERENCES if ref in selected))
 
                 with ui.element("div").classes("wb-revision-options"):
                     def select(label: str, key: str, items: dict) -> None:
@@ -669,33 +725,27 @@ class ModelDialogs:
                             f"outlined autogrow maxlength={MAX_REVISION_INSTRUCTIONS}").classes("w-full")
                         instructions.on_value_change(lambda event: update_option("instructions", event.value or ""))
                         button("恢复默认指令", lambda: instructions.set_value(DEFAULT_REVISION_INSTRUCTIONS))
-                    tag("h5", "学术修订参考")
-                    for key, ref in REVISION_REFERENCES.items():
-                        with ui.element("div"):
-                            ui.checkbox(ref.label, value=key in options["reference_ids"],
-                                        on_change=lambda event, key=key: toggle_reference(key, event.value)).props("dense")
-                            with disclosure(f"查看「{ref.label}」的指引与来源", "wb-send-details"):
-                                ui.label(ref.guidance)
-                                ui.link(ref.source, ref.url, new_tab=True)
                 with ui.element("div").classes("wb-actions wb-end"):
                     button("取消", dialog.close)
-                    button("下一步：模型", lambda: select_step(1), "wb-btn primary")
+                    button("下一步：模型与Skills", lambda: select_step(1), "wb-btn primary")
                 return
             if stage == 1:
                 if connection is None or editing_model:
-                    self.settings(lambda: move(2), panel=dialog,
-                                  go_back=lambda: move(0) if connection is None else move(1), navigation=step_buttons)
+                    self.settings(confirm, panel=dialog,
+                                  go_back=lambda: move(0) if connection is None else move(1), navigation=step_buttons,
+                                  additional_fields=skill_picker)
                 else:
                     ui.label(connection.destination).classes("wb-route-card")
+                    skill_picker()
                     with ui.element("div").classes("wb-actions wb-end"):
                         button("上一步", lambda: move(0))
                         button("更换模型", lambda: move(1, configure=True))
-                        button("下一步：确认", lambda: move(2), "wb-btn primary")
+                        button("下一步：确认", confirm, "wb-btn primary")
                 return
 
             sent = f"作者合并稿、全部 {note_summary}、修订指令和原有取舍"
-            if request.references:
-                sent += "，以及" + "、".join(request.reference_guidance)
+            if request.skills:
+                sent += "，以及 Skills（" + "、".join(request.skill_guidance) + "）"
             conversation()
             with disclosure("将发送的作者合并稿（也是下一轮对照稿）", "wb-send-details"):
                 article(request.baseline)
@@ -703,11 +753,8 @@ class ModelDialogs:
                 article(request.feedback)
             with disclosure("本次修订指令", "wb-send-details"):
                 article(request.instructions)
-            if request.references:
-                with disclosure("将发送的学术修订参考", "wb-send-details"):
-                    for label, guidance in request.reference_guidance.items():
-                        tag("h5", label)
-                        article(guidance)
+            if request.skills:
+                show_skill_guidance("将发送的 Skills", request.skill_guidance)
             with disclosure("发送指令与完整请求", "wb-send-details"):
                 article(request.prompt)
 
@@ -738,3 +785,10 @@ class ModelDialogs:
 def article(text: str) -> None:
     with ui.element("div").classes("wb-preview-body"):
         tag("div", html.escape(text), "wb-preview-text wb-serif")
+
+
+def show_skill_guidance(title: str, guidance: dict[str, str]) -> None:
+    with disclosure(title, "wb-send-details wb-skill-guidance"):
+        for label, body in guidance.items():
+            tag("h5", html.escape(label))
+            article(body)

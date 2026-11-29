@@ -2,6 +2,7 @@
 
 import html
 import json
+from contextlib import contextmanager
 
 from nicegui import ui
 
@@ -36,11 +37,34 @@ def segmented(options: dict, current, on_pick, classes: str = "wb-seg", *, label
                 f'aria-pressed={str(value == current).lower()}').on("click", lambda value=value: select(value))
 
 
+@contextmanager
 def disclosure(label: str, classes: str = ""):
     """原生展开控件负责键盘操作、展开状态与读屏反馈。"""
     with ui.element("details").classes(f"wb-disclosure {classes}"):
-        tag("summary", html.escape(label))
-        return ui.element("div").classes("wb-disclosure-body")
+        summary = tag("summary", html.escape(label))
+        with ui.element("div").classes("wb-disclosure-body"):
+            yield summary
+
+
+def file_picker(label: str, accept: str, on_upload, on_error, *, rejected: str) -> None:
+    """整颗按钮都能打开文件选择器；已读入的文件名由调用处显示。"""
+    upload = ui.upload(on_upload=on_upload, auto_upload=True, max_files=1,
+                       on_rejected=lambda: on_error(rejected))
+    upload.props(f"flat accept={accept}").classes("wb-file-picker")
+    upload.add_slot("header", f'''
+        <q-btn v-if="props.isUploading" flat no-caps class="wb-file-button"
+            label="取消上传" @click="props.abort" />
+        <q-btn v-else flat no-caps class="wb-file-button" icon="attach_file"
+            label="{label}" @click="props.pickFiles">
+            <q-uploader-add-trigger />
+        </q-btn>
+    ''')
+    upload.add_slot("list", '<template></template>')
+    upload.on("dragenter", js_handler="e => e.currentTarget.classList.add('wb-drag-over')")
+    upload.on("dragleave", js_handler="e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('wb-drag-over') }")
+    upload.on("drop", js_handler="e => e.currentTarget.classList.remove('wb-drag-over')")
+    upload.on("finish", upload.reset, [])
+    upload.on("failed", lambda: on_error(f"{label}时上传失败，请重试。"), [])
 
 
 def help_icon(label: str, description: str) -> None:

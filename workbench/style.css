@@ -595,6 +595,15 @@ body.body--dark .q-field--outlined .q-field__control:before{border-color:var(--h
 .wb-revision-options,.wb-settings-fields{display:grid;gap:10px}
 .wb-route-card,.wb-task-notice,.wb-connection-health{background:var(--inset);border:1px solid var(--hair);padding:12px;border-radius:var(--r-control)}
 .wb-route-card{overflow-wrap:anywhere}
+.wb-revision-heading{justify-content:space-between}
+.wb-skill-picker{border:1px solid var(--hair);border-radius:var(--r-control);padding:4px}
+.wb-skill-row{padding:3px 0 7px;border-bottom:1px solid var(--hair);overflow-wrap:anywhere}
+.wb-skill-row .q-checkbox__label{font-size:13px;line-height:20px}
+.wb-skill-row > .wb-msg{padding-left:29px}
+.wb-skill-recommendation{flex:none;color:var(--ink2);background:var(--inset);border:1px solid var(--hair);
+  border-radius:var(--r-control);padding:1px 6px;font-size:12px}
+.wb-skill-row .wb-preview-body{max-height:34dvh;padding:10px 12px}
+:is(.wb-skill-row,.wb-skill-guidance,.wb-model-preview .wb-send-details) .wb-preview-text{font:inherit;line-height:20px}
 .wb-task-notice{display:grid;gap:5px}
 .wb-connection-health{display:flex;gap:6px 14px;flex-wrap:wrap;color:var(--ink2)}
 .wb-connection-health .wb-model-status{width:100%;font-size:12px}

@@ -23,13 +23,13 @@ from review_ui import render, state
 from . import view
 from acceptance_desk.feedback import SCOPE_LABELS
 
-from .controls import SearchPicker, button, dialog_focus, disclosure, focus_in, help_icon, segmented, tag
+from .controls import SearchPicker, button, dialog_focus, disclosure, file_picker, focus_in, help_icon, segmented, tag
 from .export_dialogs import show_export, show_preview
 from .document_pane import DocumentPane
 from .editing import EditorDialog, ProseEditor
 from .guidance import Guide, GuideStep
 from .model_connection import loopback
-from .model_dialogs import ModelDialogs, article
+from .model_dialogs import ModelDialogs, article, show_skill_guidance
 from .next_round import DEFAULT_REVISION_OPTIONS, LAYOUT_OPTIONS, RevisionRequest
 from .keyboard import shortcuts, text_undo
 from .saving import Autosave
@@ -131,27 +131,6 @@ def tip(text: str, help_text: str) -> str:
 
 
 # ---------------------------------------------------------------- 载入页
-
-def file_picker(label: str, accept: str, on_upload, on_error, *, rejected: str) -> None:
-    """整颗按钮都能打开文件选择器；已读入的文件名由调用处显示。"""
-    upload = ui.upload(on_upload=on_upload, auto_upload=True, max_files=1,
-                       on_rejected=lambda: on_error(rejected))
-    upload.props(f"flat accept={accept}").classes("wb-file-picker")
-    upload.add_slot("header", f'''
-        <q-btn v-if="props.isUploading" flat no-caps class="wb-file-button"
-            label="取消上传" @click="props.abort" />
-        <q-btn v-else flat no-caps class="wb-file-button" icon="attach_file"
-            label="{label}" @click="props.pickFiles">
-            <q-uploader-add-trigger />
-        </q-btn>
-    ''')
-    upload.add_slot("list", '<template></template>')
-    upload.on("dragenter", js_handler="e => e.currentTarget.classList.add('wb-drag-over')")
-    upload.on("dragleave", js_handler="e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('wb-drag-over') }")
-    upload.on("drop", js_handler="e => e.currentTarget.classList.remove('wb-drag-over')")
-    upload.on("finish", upload.reset, [])
-    upload.on("failed", lambda: on_error(f"{label}时上传失败，请重试。"), [])
-
 
 def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *, guide: Guide | None = None,
                 models: ModelDialogs | None = None, resume=None,
@@ -360,9 +339,8 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *, guide
                         counts[side] = ui.label("0 字").classes("wb-file-count")
         error = tag("div", "", "wb-err").props("role=alert")
         with ui.element("div").classes("wb-import-footer"):
-            options = disclosure("进度与恢复", "wb-import-options")
-            options_target = next(options.ancestors())
-            with options:
+            with disclosure("进度与恢复", "wb-import-options") as summary:
+                options_target = next(summary.ancestors())
                 tag("p", "在工作台用「导出 → 下载进度文件」保存审阅决定。恢复时放入原来的两版文稿，选择该文件，再点「恢复审阅」。")
                 with ui.element("div").classes("wb-file-row"):
                     file_picker("选择进度文件（.json）", ".json", on_progress_upload, progress_error,
@@ -704,11 +682,10 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 if instructions := params.get("instructions"):
                     with disclosure("当时发送的修订指令", "wb-send-details"):
                         article(instructions)
-                if references := params.get("references"):
-                    with disclosure("当时发送的学术修订参考", "wb-send-details"):
-                        for label, guidance in references.items():
-                            tag("h5", label)
-                            article(guidance)
+                if skills := params.get("skills"):
+                    show_skill_guidance("当时发送的 Skills", skills)
+                elif references := params.get("references"):
+                    show_skill_guidance("当时发送的学术修订参考", references)
                 for message in params.get("conversation", []):
                     if message.get("role") == "user":
                         with disclosure("当时补充的要求", "wb-send-details"):
@@ -1001,7 +978,7 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                      revision_options={"scope": request.scope, "layout": request.layout, "pending": request.pending,
                                        "pending_inclusion": request.pending_inclusion, "baseline": request.pending_version,
                                        "instructions": request.instructions,
-                                       "references": request.reference_guidance,
+                                       **({"skills": request.skill_guidance} if request.skills else {}),
                                        "conversation": [{"role": role, "content": text} for role, text in request.conversation],
                                        "executions": [entry.payload for entry in request.execution_log],
                                        "decision_overrides": list(decision_overrides)})

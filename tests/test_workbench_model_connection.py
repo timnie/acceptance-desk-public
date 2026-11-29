@@ -4,12 +4,14 @@ import asyncio
 import json
 import os
 import sys
+from dataclasses import replace
 
 import pytest
 
 from acceptance_desk import audit
 from review_ui import state
 from workbench.next_round import DEFAULT_REVISION_OPTIONS, RevisionRequest
+from workbench.revision_references import RevisionSkill
 from workbench.session import STORE_KEY, Session
 
 ORIGINAL = "发出三份问卷。样本来自访谈。"
@@ -19,6 +21,13 @@ CANDIDATE = "发出六份问卷。样本来自访谈。"
 
 def report(original, revised):
     return audit(original, revised, mode="rules_only")
+
+
+def skill_request(instructions):
+    session = Session()
+    session.load(ORIGINAL, REVISED, report(ORIGINAL, REVISED), title="示例", names={}, formats={})
+    request = RevisionRequest.prepare(session, {**DEFAULT_REVISION_OPTIONS, "instructions": instructions})
+    return replace(request, skills=(RevisionSkill("test-skill", "模拟传输", "保留引文，检查唯一标记。"),))
 
 
 def test_pending_note_can_request_a_candidate_without_deciding_the_change():
@@ -156,7 +165,8 @@ else:
         else:
             assert not live and "sonnet" in {item.id for item in options}
             connection = connection.with_cli_model("sonnet", "Sonnet", "")
-        assert await connection.generate("虚构测试") == "虚构测试"
+        prompt = skill_request("虚构测试").prompt
+        assert await connection.generate(prompt) == prompt
 
     asyncio.run(check())
 
@@ -188,9 +198,10 @@ def test_api_sends_to_selected_model_and_rejects_bad_responses():
             await site.start()
             base = f"http://127.0.0.1:{runner.addresses[0][1]}/v1"
             connection = Connection.api("compatible", "mock", base, "test-secret")
-            assert await connection.generate("虚构文稿") == CANDIDATE
+            prompt = skill_request("虚构文稿").prompt
+            assert await connection.generate(prompt) == CANDIDATE
             assert calls[0] == ("Bearer test-secret", {"model": "mock", "messages": [
-                {"role": "user", "content": "虚构文稿"}], "stream": False})
+                {"role": "user", "content": prompt}], "stream": False})
             assert "test-secret" not in repr(connection)
             for model, message in [("bad-key", "API Key 无效"), ("truncated", "没有返回完整"),
                                    ("redirect", "HTTP 307")]:
