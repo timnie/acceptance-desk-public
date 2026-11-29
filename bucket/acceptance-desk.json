@@ -1,11 +1,11 @@
 {
-    "version": "2026.11.25",
+    "version": "2026.11.29",
     "description": "Review AI edits to Chinese manuscripts",
     "homepage": "https://github.com/timnie/acceptance-desk-public",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/timnie/acceptance-desk-public/releases/download/windows-beta-20261125-layout-fix/Acceptance-Desk-Windows-x64-Setup-2026-11-25-layout-fix.exe",
-            "hash": "8f40eef9fcd2f1d2fb4532beedcd90f8a14385e6d7474927e131d258df61c626"
+            "url": "https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261129-build-11/Acceptance-Desk-Windows-x64-Setup-Build-11.exe",
+            "hash": "ea30315c22efd8c1123c5561fff1061f65492e9877dce1d01e285e991174a6b0"
         }
     },
     "installer": {
