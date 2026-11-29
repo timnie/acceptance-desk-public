@@ -126,7 +126,7 @@ def show_preview(sess: Session, review: dict) -> ui.dialog:
     def text() -> None:
         try:
             result = _merge(sess, review, policies["pending"], policies["layout"])
-            tag("div", html.escape(result.text), "wb-preview-text wb-serif", trusted=False)
+            tag("div", html.escape(result.text), "wb-preview-text wb-serif", trusted=False).props("translate=no")
         except ReviewDataError as exc:
             tag("div", html.escape(str(exc)), "wb-err", trusted=False)
 

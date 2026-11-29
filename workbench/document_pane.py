@@ -84,7 +84,7 @@ class DocumentPane:
             for label, text in (("原稿", self.session.original), ("改稿", self.session.revised)):
                 with ui.element("div").classes("wb-compare-cell"):
                     tag("div", label, "wb-mobile-version")
-                    tag("span", html.escape(text), trusted=False)
+                    tag("span", html.escape(text), trusted=False).props("translate=no")
 
     def _comparison(self) -> None:
         with ui.element("div").classes("wb-compare wb-serif"):
@@ -101,7 +101,7 @@ class DocumentPane:
                         if cid:
                             self._target(cid, which)
                         else:
-                            tag("span", html.escape(row[which]), trusted=False)
+                            tag("span", html.escape(row[which]), trusted=False).props("translate=no")
 
     def _prose(self) -> None:
         with ui.element("div").classes("wb-sheet"):

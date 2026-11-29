@@ -1,9 +1,8 @@
-"""首次使用浮窗与贴在实际控件旁的逐步引导。"""
+"""首次审阅示例与贴在工作台控件旁的帮助。"""
 
 from __future__ import annotations
 
 import html
-from collections.abc import MutableMapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -11,7 +10,75 @@ from nicegui import ui
 from nicegui.element import Element
 
 
-GUIDE_KEY = "workbench_guide"
+from .controls import button, focus_in, tag
+from .view import DECISION_ZH
+
+
+# The sample is isolated from the current document and its saved progress.
+_EXAMPLE = {
+    "rejected": (
+        "原稿",
+        "问卷结果可能说明，线上讨论频率",
+        "与期末成绩相关。",
+    ),
+    "accepted": (
+        "AI 改稿",
+        "问卷结果说明，线上讨论频率",
+        "直接导致了期末成绩的提升。",
+    ),
+}
+
+
+def first_review(import_manuscripts, open_example) -> None:
+    def sample_sentence(choice: str) -> str:
+        _, before, change = _EXAMPLE[choice]
+        return f"{before}<strong>{change}</strong>"
+
+    def choose(choice: str) -> None:
+        for key, control in decisions.items():
+            control.props(f'aria-pressed={str(key == choice).lower()}')
+        feedback.set_content(
+            "你保留了原稿。样例中的问卷只能说明两者有关联。"
+            if choice == "rejected" else
+            "你采用了 AI 改稿。它声称有因果关系，但样例中的问卷只支持相关。可以重新选择。"
+        )
+        output.set_content(sample_sentence(choice))
+        result.set_visibility(True)
+        announcement.set_text(feedback.content)
+
+    def toggle() -> None:
+        visible = not panel.visible
+        panel.set_visibility(visible)
+        practice.props(f'aria-expanded={str(visible).lower()}')
+        if visible:
+            focus_in(card, ".wb-practice-title", scroll=True)
+
+    with ui.element("section").classes("wb-onboarding").props('aria-label="试审一处 AI 改动"') as card:
+        tag("p", "AI 润色后，交稿前检查它有没有改偏。你决定每处保留原稿还是采用改稿，再导出合并稿。", "wb-onboarding-intro")
+        tag("p", "与成绩相关 → 直接导致成绩提升", "wb-onboarding-example")
+        with ui.element("div").classes("wb-actions wb-onboarding-actions"):
+            practice = button("试审这一处", toggle, "wb-btn primary")
+            button("导入我的两版文稿", import_manuscripts)
+        with ui.element("section").classes("wb-practice") as panel:
+            panel.set_visibility(False)
+            practice.props(f'aria-controls={panel.html_id} aria-expanded=false')
+            tag("h2", "试审一处 AI 改动", "wb-practice-title").props("tabindex=-1")
+            tag("p", "这是一份虚构示例。假设问卷只能说明两者有关联，你想在合并稿里留下哪句？")
+            decisions = {}
+            with ui.element("div").classes("wb-practice-pair"):
+                for choice, (label, *_) in _EXAMPLE.items():
+                    with ui.element("div").classes("wb-practice-option"):
+                        tag("h3", label)
+                        tag("p", sample_sentence(choice), "wb-practice-sentence")
+                        decisions[choice] = button(DECISION_ZH[choice], lambda key=choice: choose(key)).props(
+                            "aria-pressed=false")
+            announcement = ui.label("").classes("wb-sr-only").props("role=status aria-live=polite")
+            with ui.element("div").classes("wb-practice-result") as result:
+                result.set_visibility(False)
+                tag("h3", "合并稿将使用")
+                output = tag("p", "", "wb-practice-sentence")
+                feedback = tag("p", "", "wb-practice-feedback")
+                button("继续审阅完整示例", open_example, "wb-link")
 
 
 @dataclass(frozen=True)
@@ -25,67 +92,20 @@ class GuideStep:
 
 
 class Guide:
-    def __init__(self, storage: MutableMapping) -> None:
-        self.storage = storage
+    def __init__(self) -> None:
         self.steps: list[GuideStep] = []
         self.notes: list[ui.menu] = []
         self.current: int | None = None
         self.opener: Element | None = None
-        self.welcome: ui.dialog | None = None
-        self.importing = False
-        self.can_generate = False
 
-    def mount(self, steps: list[GuideStep], opener: Element, *, importing: bool = False,
-              can_generate: bool = False) -> bool:
-        """当前页面重建后绑定新的控件。返回是否需要给引导保留焦点。"""
-        self.opener, self.importing = opener, importing
+    def mount(self, steps: list[GuideStep], opener: Element) -> None:
+        self.opener = opener
         self.current = None
-        self.can_generate = can_generate
         self.steps = steps
         self.notes = [self._note(step, index) for index, step in enumerate(steps)]
-        self.welcome = self._welcome()
-        if GUIDE_KEY not in self.storage:
-            self.storage[GUIDE_KEY] = "seen"
-            self.open()
-            return True
-        return False
-
-    def start(self) -> None:
-        self.storage[GUIDE_KEY] = "seen"
-        self._show(0)
 
     def open(self) -> None:
-        self._close_note()
-        if self.welcome is not None:
-            self.welcome.open()
-
-    def _welcome(self) -> ui.dialog:
-        begin = False
-
-        def accept() -> None:
-            nonlocal begin
-            begin = True
-            dialog.close()
-
-        def closed() -> None:
-            nonlocal begin
-            if begin:
-                begin = False
-                self.start()
-            else:
-                self.dismiss()
-
-        with ui.dialog().props('aria-label="新手教程"') as dialog:
-            with ui.element("div").classes("wb-dialog wb-guide-welcome"):
-                ui.html("欢迎使用验收台", tag="h2")
-                ui.html("导入两版文稿，逐处决定采用哪一版，再导出终稿和写给模型的修改意见。", tag="p")
-                if self.can_generate:
-                    ui.html("审阅后可在「生成新稿」里连接已登录的本机 CLI，或填写 API Key。", tag="p")
-                with ui.element("div").classes("wb-actions wb-end"):
-                    self._button("跳过", dialog.close)
-                    self._button("开始引导", accept, primary=True).props("data-autofocus")
-        dialog.on("hide", closed, [])
-        return dialog
+        self._show(0)
 
     def _note(self, step: GuideStep, index: int) -> ui.menu:
         heading, edge, x, y = {"below": ("bottom", "top", 0, 8), "above": ("top", "bottom", 0, 8),
@@ -105,24 +125,16 @@ class Guide:
             with ui.element("div").classes("wb-guide-note-footer"):
                 ui.label(f"{index + 1} / {len(self.steps)}").classes("wb-num").props(
                     f'aria-label="第 {index + 1} 步，共 {len(self.steps)} 步"')
-                advance = self._button("完成" if index + 1 == len(self.steps) else "下一步",
-                                       lambda: self._advance(index), primary=True).props("data-autofocus")
+                advance = button("完成" if index + 1 == len(self.steps) else "下一步",
+                                 lambda: self._advance(index), "wb-btn primary").props("data-autofocus")
             note.on("show", lambda: advance.run_method("focus", {"preventScroll": True}), [])
         return note
-
-    @staticmethod
-    def _button(label: str, action, *, primary: bool = False) -> Element:
-        with ui.element("button").props("type=button").classes("wb-btn primary" if primary else "wb-btn") as control:
-            ui.html(html.escape(label), tag="span")
-        return control.on("click", action)
 
     def _show(self, index: int) -> None:
         self._close_note()
         self.current = index
         target = self.steps[index].target
         target.classes(add="wb-guide-target")
-        if self.importing:
-            target.run_method("scrollIntoView", {"block": "nearest", "inline": "nearest"})
         self.notes[index].open()
 
     def _advance(self, index: int) -> None:
@@ -135,7 +147,6 @@ class Guide:
             self._focus_opener()
 
     def dismiss(self) -> None:
-        self.storage[GUIDE_KEY] = "seen"
         self._close_note()
         self._focus_opener()
 

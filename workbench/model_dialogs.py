@@ -463,7 +463,8 @@ class ModelDialogs:
                             )).props("dense")
                             if skill.display_name:
                                 ui.label("官方推荐").classes("wb-skill-recommendation")
-                        ui.label(skill.display_description or skill.description).classes("wb-msg")
+                        ui.label(skill.display_description or skill.description).classes("wb-msg").props(
+                            "" if skill.display_name else "translate=no")
                         with disclosure(f"查看「{skill.label}」的正文"):
                             article(skill.body)
 
@@ -567,12 +568,12 @@ class ModelDialogs:
             for task in request.author_notes:
                 with ui.element("div").classes("wb-chat-message wb-chat-user"):
                     tag("strong", f"你的要求 · {task.change_id}")
-                    ui.label(task.text).classes("wb-chat-text")
+                    ui.label(task.text).classes("wb-chat-text").props("translate=no")
             for role, text in request.conversation:
                 if role == "user":
                     with ui.element("div").classes("wb-chat-message wb-chat-user"):
                         tag("strong", "你的补充要求")
-                        ui.label(text).classes("wb-chat-text")
+                        ui.label(text).classes("wb-chat-text").props("translate=no")
 
         def composer() -> None:
             with ui.element("div").classes("wb-chat-composer"):
@@ -657,13 +658,13 @@ class ModelDialogs:
                         with ui.element("section").classes("wb-chat-message wb-decision-conflict"):
                             tag("strong", f"第 {n} 处 · 核对裁决")
                             with ui.element("div").classes("wb-cols"):
-                                for label, text in (
-                                    ("已确认的写法", conflict.confirmed or "已确认删除这处文字"),
-                                    ("候选稿的写法", conflict.candidate or "候选稿中未找到对应文字"),
+                                for label, text, missing in (
+                                    ("已确认的写法", conflict.confirmed, "已确认删除这处文字"),
+                                    ("候选稿的写法", conflict.candidate, "候选稿中未找到对应文字"),
                                 ):
                                     with ui.element("div"):
                                         tag("strong", label)
-                                        ui.label(text).classes("wb-chat-text")
+                                        ui.label(text or missing).classes("wb-chat-text").props("translate=no" if text else "")
                             ui.checkbox(f"同意覆盖第 {n} 处", value=conflict.change_id in approved,
                                         on_change=lambda event, cid=conflict.change_id: select_override(cid, event.value)
                                         ).set_enabled(not transitioning and not shown_check.issue)
@@ -672,8 +673,8 @@ class ModelDialogs:
                         task = next(task for task in request.tasks if task.change_id == execution.instruction_id)
                         with ui.element("div").classes("wb-chat-message wb-chat-assistant"):
                             tag("strong", "模型报告已执行" if execution.status == "done" else "需要你补充")
-                            ui.label(task.text).classes("wb-msg")
-                            ui.label(execution.detail)
+                            ui.label(task.text).classes("wb-msg").props("translate=no")
+                            ui.label(execution.detail).props("translate=no")
                     article(candidate)
                 with ui.element("div").classes("wb-actions wb-end"):
                     close_button = button("关闭", dialog.close)
@@ -784,7 +785,7 @@ class ModelDialogs:
 
 def article(text: str) -> None:
     with ui.element("div").classes("wb-preview-body"):
-        tag("div", html.escape(text), "wb-preview-text wb-serif")
+        tag("div", html.escape(text), "wb-preview-text wb-serif").props("translate=no")
 
 
 def show_skill_guidance(title: str, guidance: dict[str, str]) -> None:
