@@ -5,7 +5,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-Windows-x64-Setup-Build-13.exe",
-            "hash": "6d0eef36e692a43b369318049a8176d908cfebb4c097a36c890b60dde8110d3e"
+            "hash": "f36a61c98295ff16fe7cef3c768c6b44cd380babd27a706ea7f3c91ebebbb4f2"
         }
     },
     "installer": {
