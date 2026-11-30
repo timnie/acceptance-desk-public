@@ -66,9 +66,9 @@ Review and export run locally. The desktop app sends the manuscript and feedback
 
 | Original manuscript | AI revision |
 | --- | --- |
-| The survey suggests that how often students took part in online discussions **may be associated with** their final grades. | The survey shows that more frequent online discussion **directly caused** higher final grades. |
+| The survey suggests that online discussion participation **may relate to** final exam scores. | The survey shows that online discussion participation **raised final exam scores by 38%**. |
 
-The original reports an association. The revision claims that participating more often *caused* grades to improve. Open the built-in sample (available in Simplified Chinese, Traditional Chinese, and English) to review the change alongside the surrounding paragraph.
+An unverified `38%` gain slipped into the revision. Open the built-in sample (available in Simplified Chinese, Traditional Chinese, and English) to review numeric, citation, and sentence changes alongside the surrounding paragraph.
 
 ## Run from source
 
