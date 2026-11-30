@@ -406,7 +406,6 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                             tag("span", step_text)
                 button("用示例体验（1 分钟）", lambda: start_example("short", guided=True), "wb-btn wb-flow-try")
         with ui.element("div").classes("wb-import-formats"):
-            tag("p", "可粘贴文字，或导入纯文本（.txt）和 Markdown（.md）。")
             with disclosure("Word、PDF 怎么导入？", "wb-conversion"):
                 tag("p", "在 Word 里选「文件 → 另存为 → 纯文本（.txt）」，编码选择 UTF-8。PDF 中能选中的文字可以直接复制到输入框。")
                 tag("p", "也可以用微软的 MarkItDown 把 Word（.docx）或 PDF 转成 .md，再选择生成的文件。旧版 .doc 请先用 Word 另存为 .docx。")
@@ -443,16 +442,12 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                             resume_button.props(remove="disabled")
                 resume_button = button("继续上次审阅", resume_click)
         with ui.element("div").classes("wb-cols"):
-            for side, zh, hint in (
-                ("original", "原稿", "修改前 · 你的版本"),
-                ("revised", "改稿", "修改后 · AI 或他人版本"),
-            ):
+            for side, zh in (("original", "原稿"), ("revised", "改稿")):
                 with ui.element("div").classes("wb-field"):
                     with ui.element("div").classes("wb-field-head"):
                         with ui.element("div").classes("wb-field-title"):
                             ui.icon("description" if side == "original" else "edit_document").props("aria-hidden=true")
                             tag("h2", zh)
-                            tag("span", hint, "wb-field-hint")
                         format_fields[side] = ui.select(state.FORMATS, value="txt").props(
                             f'dense borderless options-dense aria-label="{zh}格式"')
                     fields[side] = ProseEditor(label=zh, on_commit=lambda text, side=side: show_count(side, text)).classes("wb-paste")
@@ -966,7 +961,6 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 tag("h3", "未提交的编辑草稿", "wb-msg")
                 tag("p", html.escape(sess.drafts[cid]), "wb-archived-note").props("translate=no")
             return
-        tag("div", "决定这一处留下哪句", "wb-decide-label")
         with ui.element("div").classes("wb-decide"):
             for choice, label, control in (("accepted", "采用改稿", "wb-accept"), ("rejected", "保留原稿", "wb-reject")):
                 pressed = status == choice
@@ -981,9 +975,8 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                 tag("button", "改回待定", "wb-link").on("click", lambda: decide(cid, "pending"))
         with ui.element("div").classes("wb-fb"):
             with ui.element("div").classes("wb-help-line"):
-                tag("span", "给 AI 的修改意见（可选）", "wb-msg")
+                tag("span", "修改意见", "wb-msg")
                 help_icon("修改意见", "像聊天一样写清要改什么、怎么改。生成新稿时全部自动发送，优先于之前的采用、保留原稿和自行编辑。")
-            tag("p", "只做人工验收时可留空。写下的意见会自动保存，生成新稿时一并发送。", "wb-msg")
             area = ProseEditor(dec["note"], label="修改意见", on_commit=lambda value: save_note(cid, value)).classes("wb-note-editor")
             note_editor = area
 
@@ -993,7 +986,6 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
 
             area.on("focusout", note_blurred, [])
             button("交给模型修改", lambda: open_generation(), "wb-btn wb-note-send")
-            tag("p", "将汇总本文全部修改建议，核对模型后发送。", "wb-msg")
         if cid in sess.drafts:
             button("继续编辑草稿", lambda: edit_dialog(c, from_draft=True), "wb-link wb-draft-trigger")
 
@@ -1304,8 +1296,6 @@ def workbench_view(sess: Session, leave, message: str | None = None, dark: ui.da
                             tag("span", MODEL_NAME, "wb-mode")
                             button("?", radar_details, "wb-help wb-radar").props(
                                 'type=button aria-label="审阅雷达说明" aria-haspopup=dialog')
-                        elif sess.report["run"]["mode"] == "rules_only":
-                            tag("span", tip("规则模式", "语义模型没有加载，本次只用词表规则检查。"), "wb-mode")
             with ui.element("div").classes("wb-view-controls") as view_controls_anchor:
                 display_switch()
             with ui.element("div").classes("wb-bar-side end") as export_actions:
