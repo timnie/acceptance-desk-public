@@ -272,3 +272,23 @@ def test_reports_from_lexicons_without_attribution_still_validate():
     extra = copy.deepcopy(rep)
     extra["run"]["lexicon_version"] = "0.1.2"
     assert any("不应有 attribution_added" in e or "类别" in e for e in validate_report(extra, o, r))
+
+
+@pytest.mark.parametrize("content", [
+    'version = ""\n[matching]\nmax_gap = 2\ngap_stop = "。"\n',
+    'version = "0.2"\n',
+    'version = "0.2"\n[matching]\nmax_gap = -1\ngap_stop = "。"\n',
+    'version = "0.2"\n[matching]\nmax_gap = true\ngap_stop = "。"\n',
+    'version = "0.2"\n[matching]\nmax_gap = 2\ngap_stop = "。"\n[qualifiers]\nwords = [123]\n',
+    'version = "0.1.2"\n[matching]\nmax_gap = 2\ngap_stop = "。"\n'
+    + "".join(f"[{c}]\nwords = []\n" for c in ("qualifiers", "certainty", "correlation", "causal", "connective", "defensive", "slop", "ignore"))
+    + '[patterns]\ncitation_bracket = "\\\\[[0-9]+\\\\]"\n',
+    'version = "0.1.2"\n[matching]\nmax_gap = 2\ngap_stop = "。"\n'
+    + "".join(f"[{c}]\nwords = []\n" for c in ("qualifiers", "certainty", "correlation", "causal", "connective", "defensive", "slop", "ignore"))
+    + '[patterns]\ncitation_bracket = "[unclosed"\ncitation_author_year = "a"\nnumbers = "[0-9]+"\n',
+])
+def test_load_lexicon_rejects_malformed_toml_with_value_error(tmp_path, content):
+    bad = tmp_path / "bad_lexicon.toml"
+    bad.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_lexicon(bad)

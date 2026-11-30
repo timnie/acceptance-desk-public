@@ -49,4 +49,4 @@ if macos:
                  info_plist={"CFBundleDisplayName": NAME, "CFBundleName": NAME,
                              "LSMultipleInstancesProhibited": True,
                              "NSHighResolutionCapable": True,
-                             "CFBundleShortVersionString": "0.0.1", "CFBundleVersion": "12"})
+                             "CFBundleShortVersionString": "0.0.1", "CFBundleVersion": "13"})

@@ -11,7 +11,10 @@ import re
 import sys
 from dataclasses import dataclass, field
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
+
+from ._schema import is_integer
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -29,6 +32,7 @@ def categories_for(version: str) -> tuple[str, ...]:
     return BASE_CATEGORIES if version in _VERSIONS_WITHOUT_ATTRIBUTION else CATEGORIES
 IGNORE = "ignore"
 TEMPLATE_GAP = "…"
+REQUIRED_PATTERNS = ("citation_bracket", "citation_author_year", "numbers")
 
 
 @dataclass(frozen=True)
@@ -40,7 +44,7 @@ class Lexicon:
     patterns: dict[str, re.Pattern] = field(hash=False)
 
 
-def default_lexicon_path():
+def default_lexicon_path() -> Traversable:
     return files("acceptance_desk").joinpath("resources/lexicon.toml")
 
 
@@ -59,16 +63,43 @@ def load_lexicon(path: str | Path | None = None) -> Lexicon:
         data = tomllib.loads(default_lexicon_path().read_text(encoding="utf-8"))
     else:
         data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    matching = data["matching"]
-    if matching.get("strategy", "leftmost_longest") != "leftmost_longest":
-        raise ValueError(f"不支持的匹配策略：{matching['strategy']}")
-    max_gap, gap_stop = int(matching["max_gap"]), matching["gap_stop"]
+    version = data.get("version")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("词表缺少有效的 version")
+    matching = data.get("matching")
+    if not isinstance(matching, dict):
+        raise ValueError("词表缺少 matching 配置段")
+    strategy = matching.get("strategy", "leftmost_longest")
+    if strategy != "leftmost_longest":
+        raise ValueError(f"不支持的匹配策略：{strategy}")
+    max_gap = matching.get("max_gap")
+    if not is_integer(max_gap) or max_gap < 0:
+        raise ValueError("词表 matching.max_gap 必须是非负整数")
+    gap_stop = matching.get("gap_stop")
+    if not isinstance(gap_stop, str):
+        raise ValueError("词表 matching.gap_stop 必须是字符串")
     entries = []
-    version = str(data["version"])
     for cat in (*categories_for(version), IGNORE):
-        for term in data[cat]["words"]:
+        section = data.get(cat)
+        words = section.get("words") if isinstance(section, dict) else None
+        if not isinstance(words, list) or any(not isinstance(term, str) or not term for term in words):
+            raise ValueError(f"词表类别 {cat!r} 缺少有效的 words 列表")
+        for term in words:
             entries.append((cat, term, _compile_term(term, max_gap, gap_stop)))
-    patterns = {k: re.compile(v) for k, v in data["patterns"].items()}
+    raw_patterns = data.get("patterns")
+    if not isinstance(raw_patterns, dict):
+        raise ValueError("词表缺少 patterns 配置段")
+    missing_patterns = [key for key in REQUIRED_PATTERNS if key not in raw_patterns]
+    if missing_patterns:
+        raise ValueError(f"词表 patterns 缺少必需项：{', '.join(missing_patterns)}")
+    patterns: dict[str, re.Pattern] = {}
+    for key, expr in raw_patterns.items():
+        if not isinstance(expr, str):
+            raise ValueError(f"词表正则 {key!r} 必须是字符串")
+        try:
+            patterns[key] = re.compile(expr)
+        except re.error as exc:
+            raise ValueError(f"词表正则 {key!r} 无效：{exc}") from exc
     return Lexicon(version, max_gap, gap_stop, tuple(entries), patterns)
 
 

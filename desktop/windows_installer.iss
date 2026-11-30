@@ -6,7 +6,7 @@
 AppId=org.acceptancedesk.workbench
 AppName=AI 改稿验收台
 AppVersion=0.0.1
-VersionInfoVersion=0.0.1.12
+VersionInfoVersion=0.0.1.13
 DefaultDirName={localappdata}\Programs\AcceptanceDesk
 DefaultGroupName=AI 改稿验收台
 UninstallDisplayIcon={app}\{#AppExecutable}

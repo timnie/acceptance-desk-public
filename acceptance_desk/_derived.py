@@ -1,12 +1,14 @@
 """派生只读结果共用的文稿、版本与修改位置检查。"""
 
+from __future__ import annotations
+
 from ._schema import SCHEMA_VERSION, numbered_id
 from .decisions import ReviewDataError
-from .export import _walk
+from .export import _Seg, _walk
 from .text import normalize
 
 
-def checked_source(report: dict, original: str, revised: str):
+def checked_source(report: object, original: str, revised: str) -> tuple[str, str, list[_Seg]]:
     if not isinstance(original, str) or not isinstance(revised, str):
         raise ReviewDataError("原稿和改稿必须是文本")
     if not isinstance(report, dict) or report.get("schema_version") != SCHEMA_VERSION:

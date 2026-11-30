@@ -5,7 +5,7 @@ const languages = new Set([defaultLanguage, 'zh-TW', 'en']);
 const attributes = ['aria-label', 'placeholder', 'title'];
 const excludedText = 'script, style, textarea, [contenteditable=true], .cm-content, [translate=no]';
 const manuscriptText = '.ad-sent, .wb-txt, .wb-g';
-const manuscriptLabels = '.ad-empty, .ad-gap, .wb-void';
+const manuscriptLabels = '.ad-empty, .ad-gap, .wb-void, .wb-m';
 const excludedAttributes = 'script, style, [translate=no]';
 const chinese = /[\u3400-\u9fff]/;
 const exact = new Map();
@@ -35,19 +35,26 @@ for (const [source, traditional, english] of messages) {
 const preference = document.querySelector('meta[name=workbench-language]')?.content;
 let language = languages.has(preference) ? preference : defaultLanguage;
 
-function translate(text, allowFallback = true) {
+function translate(text, depth = 0) {
     if (language === defaultLanguage || !chinese.test(text)) return text;
     const source = text.trim();
     const preserveWhitespace = translated => text.replace(source, () => translated);
     const direct = exact.get(source)?.[language];
     if (direct) return preserveWhitespace(direct);
+    if (depth === 0 && source.includes('；')) {
+        const parts = source.split('；');
+        const translatedParts = parts.map(part => translate(part, 1));
+        if (translatedParts.some((part, i) => part !== parts[i])) {
+            return preserveWhitespace(translatedParts.join(language === 'en' ? '; ' : '；'));
+        }
+    }
     for (const { regex, names, translations } of patterns) {
         const match = regex.exec(source);
         if (!match) continue;
         const values = new Map(names.map((name, index) => [name, match[index + 1]]));
         const translated = translations[language].replace(/\{(\w+)\}/g, (_, name) => {
             const value = values.get(name);
-            return name.startsWith('label') && allowFallback ? translate(value, false) : value;
+            return name.startsWith('label') && depth < 3 ? translate(value, depth + 1) : value;
         });
         return preserveWhitespace(translated);
     }

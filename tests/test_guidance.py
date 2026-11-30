@@ -225,3 +225,78 @@ def test_walkthrough_preserves_stage_on_language_switch():
     assert wt.stage == "inspect"
     assert wt.enter_workbench(has_changes=True, sample_kind="short", preserve=True) is True
     assert wt.stage == "inspect"
+
+
+def test_locale_translator_handles_compound_reasons_and_superscripts():
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    root = Path(__file__).resolve().parents[1]
+    script = """
+import { messages } from "./workbench/assets/locale/messages.js";
+const exact = new Map(), patterns = [];
+const esc = t => t.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
+for (const [s, tw, en] of messages) {
+  const tr = { "zh-TW": tw, en };
+  if (!s.includes("{")) { exact.set(s, tr); continue; }
+  const names = [];
+  const pat = s.split(/(\\{\\w+\\})/).map(tok => {
+    if (!tok.startsWith("{")) return esc(tok);
+    const n = tok.slice(1, -1); names.push(n);
+    return n.startsWith("n") ? "([0-9][0-9,]*)" : "(.+?)";
+  }).join("");
+  patterns.push({ regex: new RegExp("^" + pat + "$", "s"), names, tr });
+}
+function translate(text, lang, depth = 0) {
+  const src = text.trim();
+  const d = exact.get(src)?.[lang];
+  if (d) return d;
+  if (depth === 0 && src.includes("；")) {
+    const parts = src.split("；");
+    const out = parts.map(p => translate(p, lang, 1));
+    if (out.some((p, i) => p !== parts[i])) return out.join(lang === "en" ? "; " : "；");
+  }
+  for (const { regex, names, tr } of patterns) {
+    const m = regex.exec(src);
+    if (!m) continue;
+    const vals = new Map(names.map((n, i) => [n, m[i + 1]]));
+    return tr[lang].replace(/\\{(\\w+)\\}/g, (_, n) => n.startsWith("label") && depth < 3 ? translate(vals.get(n), lang, depth + 1) : vals.get(n));
+  }
+  return text;
+}
+const cases = [
+  ["1 采", "1 採", "1 A"],
+  ["1 留", "1 留", "1 K"],
+  ["1 编", "1 編", "1 E"],
+  ["原稿 [4]；改稿 (Wang, 2021)", "原稿 [4]；改稿 (Wang, 2021)", "Original [4]; Revision (Wang, 2021)"],
+  ["新增引用“(Wang, 2021)”；删去引用“[4]”", "新增引用“(Wang, 2021)”；刪去引用“[4]”", "Added citation “(Wang, 2021)”; Removed citation “[4]”"],
+  ["撤销（暂无可用操作） · ⌘Z", "撤銷（暫無可用操作） · ⌘Z", "Undo (Unavailable) · ⌘Z"],
+  ["撤销 第 2 处 采用改稿 · ⌘Z", "撤銷 第 2 處 採用改稿 · ⌘Z", "Undo Change 2: Accept revision · ⌘Z"],
+];
+for (const [src, expTw, expEn] of cases) {
+  const gotTw = translate(src, "zh-TW");
+  const gotEn = translate(src, "en");
+  if (gotTw !== expTw) throw new Error(`TW mismatch for ${src}: ${gotTw} !== ${expTw}`);
+  if (gotEn !== expEn) throw new Error(`EN mismatch for ${src}: ${gotEn} !== ${expEn}`);
+}
+"""
+    res = subprocess.run([node, "--input-type=module", "-e", script], cwd=root, capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr
+
+
+def test_native_english_example_flags_first_edit_and_keeps_parity():
+    from acceptance_desk import audit
+    from workbench.app import load_example
+
+    _, _, zh_texts = load_example("short", "zh-CN")
+    _, _, en_texts = load_example("short", "en")
+    zh_rep = audit(zh_texts["original"], zh_texts["revised"], mode="rules_only")
+    en_rep = audit(en_texts["original"], en_texts["revised"], mode="rules_only")
+    assert len(en_rep["changes"]) == len(zh_rep["changes"])
+    assert en_rep["changes"][0]["review"]["flagged"] is True
+    assert en_rep["summary"]["flagged"] >= 5

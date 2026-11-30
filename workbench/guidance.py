@@ -250,8 +250,10 @@ class Guide:
             if start_sample:
                 start_sample = False
                 await _invoke(self._try_example)
-            elif self.opener is not None and not self.opener.is_deleted:
-                self.opener.run_method("focus", {"preventScroll": True})
+            else:
+                self.storage[WALKTHROUGH_KEY] = "done"
+                if self.opener is not None and not self.opener.is_deleted:
+                    self.opener.run_method("focus", {"preventScroll": True})
 
         with ui.dialog().props('aria-label="新手教程"') as dialog:
             with ui.element("div").classes("wb-dialog wb-guide-welcome"):

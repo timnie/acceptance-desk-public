@@ -27,7 +27,7 @@ from .controls import SearchPicker, button, dialog_focus, disclosure, file_picke
 from .export_dialogs import show_export, show_preview
 from .document_pane import DocumentPane
 from .editing import EditorDialog, ProseEditor
-from .guidance import Guide
+from .guidance import WALKTHROUGH_KEY, Guide
 from .model_connection import loopback
 from .model_dialogs import ModelDialogs, article, show_skill_guidance
 from .next_round import DEFAULT_REVISION_OPTIONS, LAYOUT_OPTIONS, RevisionRequest
@@ -230,6 +230,8 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
     format_fields: dict[str, ui.select] = {}
     file_labels: dict[str, ui.label] = {}
     counts: dict[str, ui.label] = {}
+    has_text: dict[str, bool] = {"original": False, "revised": False}
+    start_button: Element | None = None
     progress_file: bytes | None = None
     loading = False
 
@@ -249,6 +251,12 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
     def show_count(side: str, value: str) -> None:
         count = sum(not ch.isspace() for ch in value)
         counts[side].set_text(f"{count:,} 字")
+        has_text[side] = count > 0
+        if start_button is not None and not start_button.is_deleted:
+            if all(has_text.values()):
+                start_button.classes(remove="wb-btn-idle")
+            else:
+                start_button.classes(add="wb-btn-idle")
 
     async def start(original: str, revised: str, title: str, file_names: dict, formats: dict) -> None:
         nonlocal loading
@@ -365,7 +373,7 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                 ui.icon("edit_note").classes("wb-app-icon").props("aria-hidden=true")
                 with ui.element("div").classes("wb-import-heading"):
                     tag("h1", "AI 改稿验收台")
-                    tag("p", "对比原稿与 AI 改稿，逐处核对是否改偏，决定留下哪一句，再导出定稿。", "wb-import-subtitle")
+                    tag("p", "逐处核对 AI 改稿，由你决定留下哪一句。", "wb-import-subtitle")
             with ui.element("div").classes("wb-import-tools"):
                 if sess.beta_model is not None:
                     def import_radar() -> None:
@@ -385,17 +393,18 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                     guide_button.on("click", guide.open)
                 if dark is not None:
                     appearance_controls(dark)
-        with ui.element("section").classes("wb-flow-strip").props('aria-label="使用步骤"'):
-            with ui.element("ol").classes("wb-flow-steps"):
-                for step_num, step_text in (
-                    ("1", "放入原稿和 AI 改稿"),
-                    ("2", "逐处决定采用或保留"),
-                    ("3", "预览并导出定稿"),
-                ):
-                    with ui.element("li").classes("wb-flow-step"):
-                        tag("span", step_num, "wb-flow-num").props("aria-hidden=true")
-                        tag("span", step_text)
-            button("用示例体验（1 分钟）", lambda: start_example("short", guided=True), "wb-btn wb-flow-try")
+        if resume is None and sess.storage.get(WALKTHROUGH_KEY) != "done":
+            with ui.element("section").classes("wb-flow-strip").props('aria-label="使用步骤"'):
+                with ui.element("ol").classes("wb-flow-steps"):
+                    for step_num, step_text in (
+                        ("1", "放入原稿和 AI 改稿"),
+                        ("2", "逐处决定采用或保留"),
+                        ("3", "预览并导出定稿"),
+                    ):
+                        with ui.element("li").classes("wb-flow-step"):
+                            tag("span", step_num, "wb-flow-num").props("aria-hidden=true")
+                            tag("span", step_text)
+                button("用示例体验（1 分钟）", lambda: start_example("short", guided=True), "wb-btn wb-flow-try")
         with ui.element("div").classes("wb-import-formats"):
             tag("p", "可粘贴文字，或导入纯文本（.txt）和 Markdown（.md）。")
             with disclosure("Word、PDF 怎么导入？", "wb-conversion"):
@@ -434,9 +443,9 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                             resume_button.props(remove="disabled")
                 resume_button = button("继续上次审阅", resume_click)
         with ui.element("div").classes("wb-cols"):
-            for side, zh, hint, placeholder in (
-                ("original", "原稿", "修改前 · 你的版本", "直接粘贴原稿正文，或从左侧选文件"),
-                ("revised", "改稿", "修改后 · AI 或他人版本", "直接粘贴 AI 改稿，或从左侧选文件"),
+            for side, zh, hint in (
+                ("original", "原稿", "修改前 · 你的版本"),
+                ("revised", "改稿", "修改后 · AI 或他人版本"),
             ):
                 with ui.element("div").classes("wb-field"):
                     with ui.element("div").classes("wb-field-head"):
@@ -450,7 +459,7 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                     with ui.element("div").classes("wb-file-row"):
                         file_picker(f"拖入或选择{zh}", ".txt,.md,.markdown", lambda e, s=side: on_upload(s, e), show_error,
                                     rejected="请选择纯文本或 Markdown 文件。Word 和 PDF 请按上方指引转换。")
-                        file_labels[side] = ui.label(placeholder).classes("wb-file-name").props("aria-live=polite")
+                        file_labels[side] = ui.label("").classes("wb-file-name").props("aria-live=polite")
                         counts[side] = ui.label("0 字").classes("wb-file-count")
         error = tag("div", "", "wb-err").props("role=alert")
         with ui.element("div").classes("wb-import-footer"):
@@ -468,11 +477,13 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                     remember = ui.checkbox("在这台机器保存进度", value=sess.save_enabled)
                     help_icon("本机保存", "勾选后，刷新或用这个浏览器重开时可以继续审阅。换设备时请下载进度文件。")
             with ui.element("div").classes("wb-import-actions"):
-                with ui.element("div").classes("wb-examples").props("role=group aria-label=示例文稿"):
-                    with disclosure("打开示例", "wb-example-menu"):
-                        button("短文示例", lambda: start_example("short"))
-                        button("长文示例", lambda: start_example("long"))
-                start_button = button("开始检查", start_typed, "wb-btn primary")
+                with ui.element("button").classes("wb-btn wb-example-trigger").props(
+                        'type=button aria-haspopup=menu'):
+                    tag("span", "打开示例")
+                    with ui.menu().classes("wb-more-menu").props('anchor="top left" self="bottom left" :offset="[0, 8]"'):
+                        menu_action("短文示例", lambda: start_example("short"))
+                        menu_action("长文示例", lambda: start_example("long"))
+                start_button = button("开始检查", start_typed, "wb-btn primary wb-btn-idle")
         if guide is not None:
             guide.mount_import(guide_button, try_example=lambda: start_example("short", guided=True))
 
@@ -1454,7 +1465,7 @@ async def index() -> None:
     ui.add_css(STYLE)
     ui.add_head_html(f'<script type="module" src="{PROSE_URL}/prose_history.js"></script>')
     ui.add_head_html(f'<script type="module" src="{LOCALE_URL}/interface.js"></script>')
-    ui.colors(primary="#0a60cf")
+    ui.colors(primary="#0071e3")
     ui.page_title("验收台")
     storage.setdefault(APPEARANCE_KEY, None)
     dark = ui.dark_mode(None).bind_value(storage, APPEARANCE_KEY)

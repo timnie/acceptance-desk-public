@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from .model_catalog import EFFORT_LABELS, PI_EFFORT, VARIANT_ID, ModelOption, valid_model_id
+from .model_catalog import PI_EFFORT, VARIANT_ID, ModelOption, valid_model_id
 
 
 @dataclass(frozen=True)
