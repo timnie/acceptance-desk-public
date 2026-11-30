@@ -11,14 +11,15 @@ import re
 import sys
 from dataclasses import dataclass, field
 from importlib.resources import files
-from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from ._schema import is_integer
 
 if sys.version_info >= (3, 11):
+    from importlib.resources.abc import Traversable
     import tomllib
 else:
+    from importlib.abc import Traversable
     import tomli as tomllib
 
 BASE_CATEGORIES = ("qualifiers", "certainty", "correlation", "causal", "connective", "defensive", "slop")
