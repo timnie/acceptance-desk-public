@@ -37,7 +37,7 @@ brew tap timnie/acceptance-desk-public https://github.com/timnie/acceptance-desk
 brew install --cask timnie/acceptance-desk-public/acceptance-desk
 ```
 
-也可[直接下载构建 12（ZIP）](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261129-build-12/Acceptance-Desk-macOS-arm64-Build-12.zip)，解压后把 App 拖入「应用程序」。预览版尚未公证，首次打开可能需要在[「隐私与安全性」](https://support.apple.com/zh-cn/102445)中单独确认。
+也可[直接下载构建 13（ZIP）](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-macOS-arm64-Build-13.zip)，解压后把 App 拖入「应用程序」。预览版尚未公证，首次打开可能需要在[「隐私与安全性」](https://support.apple.com/zh-cn/102445)中单独确认。
 
 ### Windows · x64
 
@@ -48,7 +48,7 @@ scoop bucket add acceptance-desk https://github.com/timnie/acceptance-desk-publi
 scoop install acceptance-desk/acceptance-desk
 ```
 
-也可[直接下载构建 12 预览安装器（EXE）](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261129-build-12/Acceptance-Desk-Windows-x64-Setup-Build-12.exe)。当前 Windows 预览安装器未经签名。
+也可[直接下载构建 13 预览安装器（EXE）](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-Windows-x64-Setup-Build-13.exe)。当前 Windows 预览安装器未经签名。
 
 ### Linux
 
