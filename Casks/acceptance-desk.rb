@@ -2,7 +2,7 @@
 
 cask "acceptance-desk" do
   version "13"
-  sha256 "7dbd69b7eded9f2d5353c687ec6521751f47b8d9907b3ec2f3741a00e9a4e82e"
+  sha256 "76f3fdf718434581750993680eed36e842b525a6e2b81282281368674d52d42e"
 
   url "https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-#{version}/Acceptance-Desk-macOS-arm64-Build-#{version}.zip"
   name "Acceptance Desk"
