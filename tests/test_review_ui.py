@@ -234,10 +234,32 @@ def test_format_of(name, fmt):
     assert state.format_of(name) == fmt
 
 
-@pytest.mark.parametrize("name", ["paper.pdf", "paper.docx", "README", "a.md.bak"])
+@pytest.mark.parametrize("name", ["paper.pdf", "paper.doc", "README", "a.md.bak"])
 def test_format_rejects_other_files(name):
-    with pytest.raises(state.ReviewError, match="不是 .txt 或 .md"):
+    with pytest.raises(state.ReviewError, match="不是 .txt、.md 或 .docx"):
         state.format_of(name)
+
+
+def test_read_upload_extracts_docx_paragraphs():
+    import io
+    import zipfile
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>"
+        "<w:p><w:r><w:t>第一段可能成立。</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>第二段含引文[1]。</w:t></w:r></w:p>"
+        "</w:body></w:document>"
+    ).encode("utf-8")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", xml)
+    text, fmt = state.read_upload(buf.getvalue(), "paper.docx")
+    assert fmt == "txt"
+    assert text == "第一段可能成立。\n\n第二段含引文[1]。"
+    with pytest.raises(state.ReviewError):
+        state.read_upload(b"not-a-zip", "broken.docx")
 
 
 def test_read_upload_md_keeps_source_exactly():

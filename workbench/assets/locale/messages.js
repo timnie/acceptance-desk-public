@@ -598,4 +598,8 @@ export const messages = [
     ["重做 {label}", "重做 {label}", "Redo {label}"],
     ["选择文件", "選擇檔案", "Choose file"],
     ["逐处核对 AI 改稿，由你决定留下哪一句。", "逐處核對 AI 改稿，由你決定留下哪一句。", "Check AI edits one by one and decide which version stays."],
+    ["请按下列意见只修改对应的句段，其余文字尽量保持不变。", "請按下列意見只修改對應的句段，其餘文字盡量保持不變。", "Edit only the listed passages according to the notes below; keep the rest unchanged."],
+    ["请结合全文重新改写结构和表达。作者指定的文本和保留事项应落实到全文，已采用的写法用作参考。", "請結合全文重新改寫結構和表達。作者指定的文本和保留事項應落實到全文，已採用的寫法用作參考。", "Rewrite structure and phrasing across the full text while applying every author instruction and keeping adopted wording as reference."],
+    ["请选择纯文本、Markdown 或 Word（.docx）文件。PDF 和旧版 .doc 请按上方指引转换。", "請選擇純文字、Markdown 或 Word（.docx）檔案。PDF 和舊版 .doc 請按上方指引轉換。", "Choose a plain text, Markdown, or Word (.docx) file. Convert PDF or legacy .doc files using the guide above."],
+    ["当前本机保存着《{value}》的审阅进度。开始新审阅会替换这份存档及其历史轮次。", "目前本機儲存著《{value}》的審閱進度。開始新審閱會替換這份存檔及其歷史輪次。", "Your saved review for “{value}” is stored on this device. Starting a new review will replace that save and its round history."],
 ];

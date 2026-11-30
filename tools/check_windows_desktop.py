@@ -261,9 +261,6 @@ def export_file(page, pid, label, destination):
 
 
 def open_long_example(page):
-    consent = button(page, "跳过")
-    expect(consent).to_be_visible()
-    consent.click()
     assert "/open/" not in page.url
     expect(button(page, "模型连接")).to_be_visible()
     page.get_by_text("打开示例", exact=True).click()
@@ -274,7 +271,6 @@ def open_long_example(page):
 
 
 def check_review(page, root):
-    button(page, "跳过").click()
     upload_long_documents(page, root / "排版验收", revised_suffix="\n")
     button(page, "开始检查").click()
     progress = page.locator(".wb-prog")
@@ -360,7 +356,6 @@ def upload_long_documents(page, root, *, revised_suffix=""):
 
 
 def check_portable_progress(page, root, progress_path):
-    button(page, "跳过").click()
     upload_long_documents(page, root)
     page.get_by_text("进度与恢复", exact=True).click()
     page.locator('.wb-import-options input[type="file"]').set_input_files(progress_path)

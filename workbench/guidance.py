@@ -160,7 +160,7 @@ class Guide:
         self._sample_kind: Literal["short", "long"] | None = None
 
     def mount_import(self, opener: Element, *, try_example: Callable | None = None) -> bool:
-        """载入页绑定欢迎卡片。首次打开时自动展示，返回是否需要给欢迎窗保留焦点。"""
+        """载入页绑定欢迎卡片。由用户主动点击「新手教程」打开，首次进入不自动打断。"""
         self._clear_highlights()
         self._shell = None
         self._strip = None
@@ -169,10 +169,6 @@ class Guide:
         self.opener = opener
         self._try_example = try_example
         self.welcome = self._build_welcome()
-        if GUIDE_KEY not in self.storage:
-            self.storage[GUIDE_KEY] = "seen"
-            self.open()
-            return True
         return False
 
     def mount_workbench(
@@ -259,11 +255,6 @@ class Guide:
             with ui.element("div").classes("wb-dialog wb-guide-welcome"):
                 with ui.element("div").classes("wb-guide-welcome-head"):
                     tag("h2", "AI 改完稿，先在这里逐处验收")
-                    with ui.element("div").classes("wb-languages").props('role=group aria-label="界面语言"'):
-                        for locale, label, name in (("zh-CN", "简", "简体中文"), ("zh-TW", "繁", "繁體中文"), ("en", "EN", "English")):
-                            tag("button", label).props(
-                                f'type=button data-wb-language={locale} lang={locale} '
-                                f'aria-label="{name}" title="{name}" aria-pressed={str(locale == "zh-CN").lower()}')
                 tag("p", "把你写的原稿和 AI 改稿放在一起，逐处核对它有没有改偏，决定留下哪一句，最后一键合并成定稿。")
                 with ui.element("div").classes("wb-welcome-demo"):
                     with ui.element("div").classes("wb-welcome-demo-row"):
@@ -278,7 +269,7 @@ class Guide:
                             tag("ins", "直接导致了期末成绩的提升。", "ad-ins")
                     tag("p", "「可能相关」被悄悄改成了「直接导致」。验收台会标出这类变化，由你逐处决定保留原稿还是采用改稿。", "wb-welcome-demo-note")
                 with ui.element("div").classes("wb-actions wb-end"):
-                    button("跳过", dialog.close)
+                    button("关闭", dialog.close)
                     if self._try_example is not None:
                         button("用示例体验（1 分钟）", begin_sample, "wb-btn primary").props("data-autofocus")
         dialog.on("hide", closed, [])

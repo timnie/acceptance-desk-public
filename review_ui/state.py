@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
+import xml.etree.ElementTree as ET
+import zipfile
 from collections import Counter
 from datetime import datetime
 
@@ -21,20 +24,55 @@ class ReviewError(ValueError):
 # ---------------------------------------------------------------- 输入
 
 FORMATS = {"txt": "纯文本（.txt）", "md": "Markdown（.md）"}
-_SUFFIX_FORMAT = {".txt": "txt", ".text": "txt", ".md": "md", ".markdown": "md"}
+_SUFFIX_FORMAT = {".txt": "txt", ".text": "txt", ".md": "md", ".markdown": "md", ".docx": "txt"}
+_DOCX_MAX_XML_BYTES = 20 * 1024 * 1024
+_WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
 def format_of(filename: str) -> str:
-    """按后缀判断源格式：.md / .markdown 为 md，.txt 为 txt；其他后缀报错。"""
+    """按后缀判断源格式：.md / .markdown 为 md，.txt / .docx 为 txt；其他后缀报错。"""
     suffix = ("." + filename.rsplit(".", 1)[-1].lower()) if "." in filename else ""
     if suffix not in _SUFFIX_FORMAT:
-        raise ReviewError(f"「{filename}」不是 .txt 或 .md 文件。PDF、DOCX 请先另存为纯文本或 Markdown。")
+        raise ReviewError(f"「{filename}」不是 .txt、.md 或 .docx 文件。PDF 和旧版 .doc 请先转换后再导入。")
     return _SUFFIX_FORMAT[suffix]
 
 
+def _extract_docx_text(data: bytes, name: str) -> str:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            info = archive.getinfo("word/document.xml")
+            if info.file_size > _DOCX_MAX_XML_BYTES:
+                raise ReviewError(f"{name} 体积过大，请拆分为较小文档后再导入。")
+            xml_bytes = archive.read(info)
+    except KeyError as exc:
+        raise ReviewError(f"{name} 不是有效的 Word（.docx）文档，缺少正文内容。") from exc
+    except zipfile.BadZipFile as exc:
+        raise ReviewError(f"{name} 不是有效的 .docx 文件。旧版 .doc 请先在 Word 中另存为 .docx 或 .txt。") from exc
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError as exc:
+        raise ReviewError(f"{name} 的正文 XML 已损坏，请重新保存后再导入。") from exc
+    paragraphs: list[str] = []
+    for para in root.iter(f"{_WORD_NS}p"):
+        parts: list[str] = []
+        for elem in para.iter():
+            if elem.tag == f"{_WORD_NS}t" and elem.text:
+                parts.append(elem.text)
+            elif elem.tag == f"{_WORD_NS}tab":
+                parts.append("\t")
+            elif elem.tag in (f"{_WORD_NS}br", f"{_WORD_NS}cr"):
+                parts.append("\n")
+        line = "".join(parts).strip()
+        if line:
+            paragraphs.append(line)
+    return "\n\n".join(paragraphs)
+
+
 def read_upload(data: bytes, filename: str, side_zh: str = "文件") -> tuple[str, str]:
-    """读取上传的 .txt / .md：返回 (源文本, 格式)。Markdown 按源码原样保留，不渲染、不删语法。"""
+    """读取上传的 .txt / .md / .docx：返回 (源文本, 格式)。Markdown 按源码原样保留，不渲染、不删语法。"""
     fmt = format_of(filename)
+    if filename.lower().endswith(".docx"):
+        return _extract_docx_text(data, f"{side_zh}「{filename}」"), fmt
     return decode_upload(data, f"{side_zh}「{filename}」"), fmt
 
 
