@@ -1,0 +1,22 @@
+Chapter 4. Community library use and reading habits
+
+Using surveys and interviews from community libraries in three districts of one city, this chapter examines the relationship between library visits and reading habits.
+The survey was conducted in spring 2024 and yielded 412 valid responses. We also interviewed 18 people.
+Most respondents visited the library during weekday daytime hours, and retirees were overrepresented.
+
+Among respondents, 37.6% visited the library at least twice a month. They reported reading a median of nine books per year, compared with five among less frequent visitors.
+This difference may suggest that access to community libraries is associated with reading volume.
+However, self-reported reading may be affected by social expectations. Some interviewees said they struggled to recall which books they had finished during the past year.
+
+Interviewees cited borrowing new books, choosing books for their children, and reading in a quiet space as common reasons for visiting.
+One interviewee said they visited more often after the library extended its weekend hours.
+Others said the collection was slow to add titles and that popular books often had long waitlists.
+
+After controlling for age, education, and household income, the regression coefficient for library visits was positive and statistically significant at the 5% level.
+The cross-sectional data cannot rule out reverse causation. People who read more may be more likely to visit the library, so this study does not draw a conclusion about the direction of causation.
+
+The study has three limitations.
+First, the sample was not drawn at random.
+Second, reading volume was self-reported.
+Third, the study covered three districts in one city, so its findings may not generalize to other areas.
+The next chapter considers these findings alongside circulation records.

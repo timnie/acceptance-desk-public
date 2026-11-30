@@ -17,7 +17,7 @@ def report_digest(report: dict) -> str:
     return text_sha256(json.dumps(report, ensure_ascii=False, sort_keys=True))
 
 
-def is_integer(v) -> bool:
+def is_integer(v: object) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 

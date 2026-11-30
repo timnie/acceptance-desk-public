@@ -16,6 +16,8 @@ renderer_imports = ["webview.platforms.cocoa"] if macos else [
 data = [
     (str(root / "workbench/style.css"), "workbench"),
     (str(root / "workbench/assets"), "workbench/assets"),
+    (str(root / "workbench/revision_skills"), "workbench/revision_skills"),
+    (str(root / "workbench/examples"), "workbench/examples"),
     (str(root / "acceptance_desk/resources/lexicon.toml"), "acceptance_desk/resources"),
     (str(root / "acceptance_desk/resources/scope_review.md"), "acceptance_desk/resources"),
 ]
@@ -47,4 +49,4 @@ if macos:
                  info_plist={"CFBundleDisplayName": NAME, "CFBundleName": NAME,
                              "LSMultipleInstancesProhibited": True,
                              "NSHighResolutionCapable": True,
-                             "CFBundleShortVersionString": "0.0.1", "CFBundleVersion": "10"})
+                             "CFBundleShortVersionString": "0.0.1", "CFBundleVersion": "13"})

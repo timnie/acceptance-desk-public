@@ -37,7 +37,7 @@ brew tap timnie/acceptance-desk-public https://github.com/timnie/acceptance-desk
 brew install --cask timnie/acceptance-desk-public/acceptance-desk
 ```
 
-也可[直接下载构建 10（ZIP）](https://github.com/timnie/acceptance-desk-public/releases/download/macos-beta-build-10-zip/Acceptance-Desk-macOS-arm64-Build-10.zip)，解压后把 App 拖入「应用程序」。预览版尚未公证，首次打开可能需要在[「隐私与安全性」](https://support.apple.com/zh-cn/102445)中单独确认。
+也可[直接下载构建 13（ZIP）](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-macOS-arm64-Build-13.zip)，解压后把 App 拖入「应用程序」。预览版尚未公证，首次打开可能需要在[「隐私与安全性」](https://support.apple.com/zh-cn/102445)中单独确认。
 
 ### Windows · x64
 
@@ -48,7 +48,7 @@ scoop bucket add acceptance-desk https://github.com/timnie/acceptance-desk-publi
 scoop install acceptance-desk/acceptance-desk
 ```
 
-也可[直接下载预览安装器（EXE）](https://github.com/timnie/acceptance-desk-public/releases/download/windows-beta-20261125-layout-fix/Acceptance-Desk-Windows-x64-Setup-2026-11-25-layout-fix.exe)。当前 Windows 预览安装器未经签名。
+也可[直接下载构建 13 预览安装器（EXE）](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-Windows-x64-Setup-Build-13.exe)。当前 Windows 预览安装器未经签名。
 
 ### Linux
 
@@ -56,9 +56,9 @@ scoop install acceptance-desk/acceptance-desk
 
 ## 快速上手
 
-1. 打开验收台，选择内置示例，或粘贴、导入同一篇文稿的两版 UTF-8 文本（TXT 或 Markdown）。
-2. 打开「并排对校」，找到一处有意义的变化，选择「采用改稿」或「保留原稿」，需要时写下意见。
-3. 预览合并结果，再导出定稿和审阅记录。也可以先保存进度，下次继续。
+1. 打开验收台，首次打开可点「用示例体验（1 分钟）」进入三步实操引导，或粘贴、导入同一篇文稿的两版 UTF-8 文本（TXT 或 Markdown）。
+2. 在连续正文或「并排对校」中检查改动，选择「采用改稿」或「保留原稿」，需要时写下给 AI 的修改意见。
+3. 点击「预览」核对合并结果，再导出定稿和审阅记录。也可以先保存进度，下次继续。
 
 审阅和导出在本机完成。使用桌面版「生成新稿」时，只有确认发送后，文稿和修改意见才会交给所选模型连接。
 

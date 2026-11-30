@@ -118,8 +118,8 @@ def comparison_rows(segments: list[dict], original: str, revised: str) -> list[d
     return rows
 
 
-def note_text(change: dict, current: bool = False) -> str:
-    """页边批注显示改动简述与已作的决定。兼容旧调用的 current 参数，选中样式由正文区域设置。"""
+def note_text(change: dict) -> str:
+    """页边批注显示改动简述与已作的决定。"""
     st = change["decision"]["status"]
     return render.short_summary(change) + ("" if st == "pending" else f" · {DECISION_ZH.get(st, st)}")
 

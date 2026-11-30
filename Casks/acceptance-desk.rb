@@ -1,8 +1,10 @@
-cask "acceptance-desk" do
-  version "10"
-  sha256 "051cf79ec00860337939837dce2d6599c3cee451377f2ce4fa66b91ce8b691c7"
+# frozen_string_literal: true
 
-  url "https://github.com/timnie/acceptance-desk-public/releases/download/macos-beta-build-#{version}-zip/Acceptance-Desk-macOS-arm64-Build-#{version}.zip"
+cask "acceptance-desk" do
+  version "13"
+  sha256 "76f3fdf718434581750993680eed36e842b525a6e2b81282281368674d52d42e"
+
+  url "https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-#{version}/Acceptance-Desk-macOS-arm64-Build-#{version}.zip"
   name "Acceptance Desk"
   desc "Review AI edits to Chinese manuscripts"
   homepage "https://github.com/timnie/acceptance-desk-public"

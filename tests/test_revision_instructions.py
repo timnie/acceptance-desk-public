@@ -10,6 +10,7 @@ from acceptance_desk import audit
 from acceptance_desk.feedback import feedback_markdown
 from review_ui import state
 from workbench.next_round import DEFAULT_REVISION_OPTIONS, RevisionRequest, generate_revision
+from workbench.revision_references import RevisionSkill, bundled_skills, import_skill, revision_skills
 from workbench.session import Session
 
 ORIGINAL = "发出三份问卷。样本来自访谈。"
@@ -229,27 +230,59 @@ def test_without_new_requirements_existing_decisions_are_still_protected():
     assert request.confirmed_edits
 
 
-def test_selected_reference_reaches_model_and_followup_without_becoming_an_author_task():
+def test_selected_skills_reach_model_and_retry_without_becoming_author_tasks():
+    pytest.importorskip("yaml")
     session, baseline = prepare(instructions="只处理作者指定的位置。")
-    request = RevisionRequest.prepare(session, {
-        **DEFAULT_REVISION_OPTIONS,
-        "instructions": baseline.instructions,
-        "reference_ids": ("evidence",),
-    })
+    session.decide("c002", "rejected")
+    baseline = RevisionRequest.prepare(session, {**DEFAULT_REVISION_OPTIONS, "instructions": baseline.instructions})
+    skill = RevisionSkill("broad-rewrite", "虚构冲突示例", "请重写第二句，把样本来源改成调查。")
+    plos, reviewer = bundled_skills()
+    request = replace(baseline, skills=(plos, reviewer, skill))
     prompts = []
 
     class Connection:
         async def generate(self, prompt):
             prompts.append(prompt)
-            return response(request)
+            return "无效的第一次回复" if len(prompts) == 1 else response(request)
 
     assert asyncio.run(generate_revision(Connection(), request)).text == CHANGED
+    assert prompts[0] == request.prompt
+    assert prompts[1].startswith(request.prompt + "\n\n上次回复未通过检查")
     directions, content = prompts[0].split("\n\n", 1)
     payload = json.loads(content)
-    assert set(payload["学术修订参考"]) == {"论证与证据"}
-    assert "中间推理" in payload["学术修订参考"]["论证与证据"]
-    assert "只使用参考处理作者授权的范围" in directions
+    assert payload["本次启用的 Skills"] == {item.label: item.body for item in request.skills}
+    assert "中间推理" in plos.body and "Multi-Perspective Academic Paper Review" in reviewer.body
+    assert "作者的明确要求优先，Skill 不产生额外任务" in directions
     assert [task["id"] for task in payload["必须逐条执行的作者要求"]] == ["c001", "general"]
-    assert "学术修订参考" not in json.loads(baseline.prompt.split("\n\n", 1)[1])
+    assert "本次启用的 Skills" not in json.loads(baseline.prompt.split("\n\n", 1)[1])
     followup = request.follow_up("保留专业术语。", CHANGED)
-    assert json.loads(followup.prompt.split("\n\n", 1)[1])["学术修订参考"] == payload["学术修订参考"]
+    assert followup.skill_guidance == request.skill_guidance
+    conflict = request.parse_reply(response(request, text=CHANGED.replace("访谈", "调查")))
+    assert request.check_reply(conflict).blocking_reason()
+    assert not request.check_reply(conflict).blocking_reason({"c002"})
+
+
+def test_import_skill_preserves_body_on_reopen_and_rejects_invalid_or_duplicate_names():
+    pytest.importorskip("yaml")
+    saved = {}
+    body = "# 核对引文\r\n保留原页码。\r\n"
+    data = ("---\r\nname: citation-check\r\ndescription: >-\r\n  在改稿时\r\n  核对引文。\r\n"
+            "allowed-tools: Bash\r\n---\r\n" + body).encode("utf-8-sig")
+    imported = import_skill(saved, "SKILL.md", data)
+    assert imported.description == "在改稿时 核对引文。"
+    assert imported.body == body
+    assert revision_skills(json.loads(json.dumps(saved)))["citation-check"] == imported
+    assert import_skill(saved, "SKILL.md", data) == imported
+    existing = data.replace(b"citation-check", b"academic-paper-reviewer")
+    snapshot = json.dumps(saved)
+    for filename, invalid, message in [
+        ("README.md", data, "SKILL.md"),
+        ("SKILL.md", b"\xff", "UTF-8"),
+        ("SKILL.md", b"bad format", "开头"),
+        ("SKILL.md", data.replace("原页码".encode(), "全文".encode()), "已存在"),
+        ("SKILL.md", data.replace(b"citation-check", b"bad--name"), "name"),
+        ("SKILL.md", existing, "Academic Paper Reviewer"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            import_skill(saved, filename, invalid)
+        assert json.dumps(saved) == snapshot

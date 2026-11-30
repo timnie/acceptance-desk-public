@@ -125,3 +125,13 @@ def test_missing_lexicon_exits_cleanly(sources, tmp_path, capsys):
         cli.main(arguments(sources) + ["--lexicon", str(tmp_path / "missing.toml"), "--out", str(out)])
     assert exc.value.code == 2 and not out.exists()
     assert "[错误]" in capsys.readouterr().err
+
+
+def test_malformed_lexicon_exits_cleanly(sources, tmp_path, capsys):
+    bad = tmp_path / "bad.toml"
+    bad.write_text('version = "0.2"\n[matching]\nmax_gap = -1\ngap_stop = "。"\n', encoding="utf-8")
+    out = tmp_path / "report.json"
+    with pytest.raises(SystemExit) as exc:
+        cli.main(arguments(sources) + ["--lexicon", str(bad), "--out", str(out)])
+    assert exc.value.code == 2 and not out.exists()
+    assert "[错误]" in capsys.readouterr().err

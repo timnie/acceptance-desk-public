@@ -6,6 +6,8 @@ import math
 import warnings
 from collections import Counter
 from datetime import datetime
+from pathlib import Path
+from typing import Any, Literal
 
 from . import __version__
 from ._schema import ALIGNMENTS, SCHEMA_VERSION, is_integer, numbered_id, text_sha256
@@ -27,12 +29,14 @@ _LIST_FIELDS = {  # 展开列表 → (类别, 删去为 -1 / 新增为 +1)
 }
 
 
-def _side_dict(s: Side) -> dict:
+AuditMode = Literal["auto", "full", "rules_only"]
+
+
+def _side_dict(s: Side) -> dict[str, Any]:
     return {"text": s.text, "start": s.start, "end": s.end, "paragraph": s.paragraph}
 
 
-def _resolve_models(mode: str, model_cache):
-    """返回 (实际模式, FeatureModels | None)。"""
+def _resolve_models(mode: str, model_cache: str | Path | None) -> tuple[Literal["full", "rules_only"], FeatureModels | None]:
     if mode == "rules_only":
         return "rules_only", None
     if mode not in ("auto", "full"):
@@ -46,9 +50,11 @@ def _resolve_models(mode: str, model_cache):
         return "rules_only", None
 
 
-def audit(original: str, revised: str, *, mode: str = "auto",
-          lexicon_path: str | None = None, model_cache: str | None = None) -> dict:
+def audit(original: str, revised: str, *, mode: AuditMode = "auto",
+          lexicon_path: str | Path | None = None, model_cache: str | Path | None = None) -> dict[str, Any]:
     """返回 AuditReport（schema §3），可直接 json.dumps(report, ensure_ascii=False)。"""
+    if not isinstance(original, str) or not isinstance(revised, str):
+        raise ValueError("原稿和改稿必须是文本")
     original, revised = normalize(original), normalize(revised)
     lexicon = load_lexicon(lexicon_path)
     actual_mode, models = _resolve_models(mode, model_cache)
@@ -121,7 +127,7 @@ def _summary(changes: list[dict]) -> dict:
 _NLI_KEYS = {"entailment", "neutral", "contradiction"}
 
 
-def _is_num(v) -> bool:
+def _is_num(v: object) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
@@ -135,7 +141,7 @@ def _span_error(obj: dict, length: int) -> str | None:
     return None
 
 
-def _prob_errors(p, where: str) -> list[str]:
+def _prob_errors(p: object, where: str) -> list[str]:
     if not isinstance(p, dict) or set(p) != _NLI_KEYS:
         return [f"{where} 的键应为 entailment/neutral/contradiction，实际为 {sorted(p) if isinstance(p, dict) else p!r}"]
     errs = [f"{where}.{k} 应为 [0, 1] 内的有限数，实际为 {v!r}"

@@ -95,6 +95,12 @@ def test_bad_mode():
         audit("甲。", "乙。", mode="fast")
 
 
+@pytest.mark.parametrize("original,revised", [(None, "乙。"), ("甲。", 123)])
+def test_audit_rejects_non_string_inputs(original, revised):
+    with pytest.raises(ValueError):
+        audit(original, revised, mode="rules_only")
+
+
 def test_validate_report_catches_errors(schema_example):
     inp, _ = schema_example
     o, r = normalize(inp["original"]), normalize(inp["revised"])

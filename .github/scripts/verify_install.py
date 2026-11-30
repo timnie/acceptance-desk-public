@@ -33,13 +33,16 @@ def main() -> None:
         assert Path(module.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
     assert Path(workbench.__file__).with_name("style.css").is_file()
     from workbench.session import Session
-    from workbench.app import EXAMPLE_SETS, EXAMPLES, import_view
+    from workbench.app import BUNDLED_EXAMPLES, EXAMPLE_TITLES, import_view, load_example
     from nicegui import ui
-    assert EXAMPLES.is_relative_to(Path(sys.prefix).resolve())
-    for prefix, _ in EXAMPLE_SETS.values():
-        for side in ("original", "revised"):
-            name = f"{prefix}{side}.txt"
-            assert (EXAMPLES / name).read_bytes() == (source / "examples" / name).read_bytes()
+    assert BUNDLED_EXAMPLES.is_relative_to(Path(sys.prefix).resolve())
+    for language in EXAMPLE_TITLES:
+        for kind in ("short", "long"):
+            title, names, texts = load_example(kind, language)
+            assert title and texts["original"] and texts["revised"]
+            if language == "zh-CN":
+                for side, name in names.items():
+                    assert (BUNDLED_EXAMPLES / name).read_bytes() == (source / "examples" / name).read_bytes()
     with ui.column():
         import_view(Session({}), lambda *_: None)
     original = source / "examples/original.txt"

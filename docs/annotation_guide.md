@@ -1,6 +1,6 @@
 # 标注手册 v0.1
 
-> 配套接口 `docs/schema.md` v0.1 与词表 `acceptance_desk/resources/lexicon.toml` v0.1。
+> 配套接口 `docs/schema.md` v0.1 与词表 `acceptance_desk/resources/lexicon.toml` v0.1。双人试标 30 条后修订（见 `docs/pilot_annotation.md`）。
 > 手册中的例句都是编写的示例，不来自任何论文。
 
 ## 1. 标注对象
@@ -16,7 +16,7 @@
 
 数据用途：
 - 30 条试标样本只用于校准本手册；
-- 最终测试使用独立篇目的定稿标签，范围以预先登记的评测清单为准。在阈值和超参数冻结后评测；
+- 最终测试使用独立篇目的定稿标签，范围以预先登记的评测清单为准。在阈值和超参数冻结后评测，当前划分见 [稿件清单与划分](data_split.md)；
 - 两者互不重叠。
 
 ## 2. 五个标签
@@ -82,7 +82,7 @@ change_id,original_start,original_end,revised_start,revised_end,original,revised
 - `change_id` 和四个位置列直接取自 `audit()` 输出，用于把标注对回具体修改。位置按 `schema.md` §2.3 计算。
 - `label`、`second_choice` 填标签代码；`second_choice` 可以为空。
 - `needs_review` 可不填。#16 已定（2026-11-13）：二分类由 `label` 推出（`label != no_risk` 即需要看），作训练目标；五分类保留作细分解释。旧表里填过的 `needs_review` 只作对照。
-- 标注表由 `experiments/pilot.py sheet` 生成，一致性由 `experiments/pilot.py kappa` 计算。两条命令都支持 `--help`。
+- 标注表由 `experiments/pilot.py sheet` 生成，一致性由 `experiments/pilot.py kappa` 计算，用法见 `docs/pilot_annotation.md`。
 - `annotator` 填 `A` 或 `B`，不填真名。
 
 ## 7. 修订记录

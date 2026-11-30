@@ -37,7 +37,7 @@ brew tap timnie/acceptance-desk-public https://github.com/timnie/acceptance-desk
 brew install --cask timnie/acceptance-desk-public/acceptance-desk
 ```
 
-You can also [download Build 10 (ZIP)](https://github.com/timnie/acceptance-desk-public/releases/download/macos-beta-build-10-zip/Acceptance-Desk-macOS-arm64-Build-10.zip), unzip it, and move the app to Applications. The preview is not notarized. macOS may ask you to approve it in [Privacy & Security](https://support.apple.com/en-us/102445) on first launch.
+You can also [download Build 13 (ZIP)](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-macOS-arm64-Build-13.zip), unzip it, and move the app to Applications. The preview is not notarized. macOS may ask you to approve it in [Privacy & Security](https://support.apple.com/en-us/102445) on first launch.
 
 ### Windows · x64
 
@@ -48,7 +48,7 @@ scoop bucket add acceptance-desk https://github.com/timnie/acceptance-desk-publi
 scoop install acceptance-desk/acceptance-desk
 ```
 
-You can also [download the unsigned preview installer (EXE)](https://github.com/timnie/acceptance-desk-public/releases/download/windows-beta-20261125-layout-fix/Acceptance-Desk-Windows-x64-Setup-2026-11-25-layout-fix.exe).
+You can also [download Build 13 unsigned preview installer (EXE)](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-Windows-x64-Setup-Build-13.exe).
 
 ### Linux
 
@@ -56,8 +56,8 @@ You can also [download the unsigned preview installer (EXE)](https://github.com/
 
 ## Quick start
 
-1. Open Acceptance Desk. Try the built-in sample, or paste or import two UTF-8 versions of a manuscript (TXT or Markdown).
-2. Open the side-by-side view. Pick a change, accept the revision or keep the original, and add a note if needed.
+1. Open Acceptance Desk. Click "Try 1-minute sample" on first launch for the 3-step interactive walkthrough, or paste or import two UTF-8 versions of a manuscript (TXT or Markdown).
+2. Read edits inline or switch to the side-by-side view. Pick a change, accept the revision or keep the original, and add an optional note for AI if needed.
 3. Preview the merged draft and export the final text and review record. You can also save your progress and resume later.
 
 Review and export run locally. The desktop app sends the manuscript and feedback to your selected model connection only after you confirm a request to generate the next draft.
@@ -66,9 +66,9 @@ Review and export run locally. The desktop app sends the manuscript and feedback
 
 | Original manuscript | AI revision |
 | --- | --- |
-| 问卷结果**可能**说明，线上讨论频率与期末成绩**相关**。 | 问卷结果说明，线上讨论频率**直接导致**了期末成绩的提升。 |
+| The survey suggests that online discussion participation **may relate to** final exam scores. | The survey shows that online discussion participation **raised final exam scores by 38%**. |
 
-The original reports an association. The revision claims that participating more often *caused* grades to improve. Open the [fictional sample pair](examples/) to review the change alongside the surrounding paragraph.
+An unverified `38%` gain slipped into the revision. Open the built-in sample (available in Simplified Chinese, Traditional Chinese, and English) to review numeric, citation, and sentence changes alongside the surrounding paragraph.
 
 ## Run from source
 

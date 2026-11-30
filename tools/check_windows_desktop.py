@@ -215,7 +215,7 @@ def check_next_round(page):
         choice = layout.get_by_role("button", name=label, exact=True)
         choice.click()
         expect(choice).to_have_attribute("aria-pressed", "true")
-    button(page, "下一步：模型").click()
+    button(page, "下一步：模型与Skills").click()
     button(page, "测试连接").click()
     expect(page.get_by_text("模型返回了文本。", exact=False)).to_be_visible()
     button(page, "使用此连接").click()

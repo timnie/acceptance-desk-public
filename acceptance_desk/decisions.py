@@ -24,7 +24,7 @@ class ReviewDataError(ValueError):
     """已审阅记录不合法。消息为中文，可直接展示给用户。"""
 
 
-def _is_time(v) -> bool:
+def _is_time(v: object) -> bool:
     if not isinstance(v, str):
         return False
     try:
@@ -82,7 +82,7 @@ def decision_errors(change: dict, *, trained: bool, created_at: str | None = Non
     return errs
 
 
-def reviewed_report_errors(report, original: str, revised: str) -> list[str]:
+def reviewed_report_errors(report: object, original: str, revised: str) -> list[str]:
     """已审阅记录的完整检查：结构、文稿哈希、编号、位置与文本、决定。original / revised 需已规范化。"""
     if not isinstance(report, dict):
         return ["记录不是 JSON 对象"]
@@ -132,7 +132,7 @@ def reviewed_report_errors(report, original: str, revised: str) -> list[str]:
     return errs
 
 
-def check_reviewed_report(report, original: str, revised: str) -> None:
+def check_reviewed_report(report: object, original: str, revised: str) -> None:
     errs = reviewed_report_errors(report, original, revised)
     if errs:
         raise ReviewDataError("记录未通过检查：" + "；".join(errs[:5]) + (f"；另有 {len(errs) - 5} 处问题" if len(errs) > 5 else ""))

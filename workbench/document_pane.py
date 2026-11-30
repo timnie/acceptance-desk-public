@@ -69,6 +69,8 @@ class DocumentPane:
                 tag("div", "没有文字修改" if diffs else "两份文稿完全一致", "wb-empty")
             if sess.unpaired_rewrite:
                 tag("div", "这两版未能逐句配对。可先查看两版全文，再切换到并排对校查看逐句记录。", "wb-layout-info")
+            if sess.review["changes"] and sess.display in ("proof", "compare"):
+                self._reading_key(sess.display)
             if sess.display == "drafts":
                 self._drafts()
             elif sess.display == "compare":
@@ -77,6 +79,18 @@ class DocumentPane:
                 self._prose()
             self.repaint(self.groups)
 
+    @staticmethod
+    def _reading_key(display: str) -> None:
+        with ui.element("div").classes("wb-reading-key"):
+            tag("span", "标记说明：", "wb-reading-key-title")
+            tag("del", "红线", "ad-del")
+            tag("span", "原稿删去")
+            tag("span", "·", "wb-reading-key-sep").props("aria-hidden=true")
+            tag("ins", "绿字", "ad-ins")
+            tag("span", "AI 新增")
+            tag("span", "·", "wb-reading-key-sep").props("aria-hidden=true")
+            tag("span", "左列原稿、右列改稿，点编号在右侧决定" if display == "compare" else "点带编号的改动可在右侧决定")
+
     def _drafts(self) -> None:
         with ui.element("div").classes("wb-compare wb-serif"):
             tag("div", "原稿", "wb-compare-head")
@@ -84,7 +98,7 @@ class DocumentPane:
             for label, text in (("原稿", self.session.original), ("改稿", self.session.revised)):
                 with ui.element("div").classes("wb-compare-cell"):
                     tag("div", label, "wb-mobile-version")
-                    tag("span", html.escape(text), trusted=False)
+                    tag("span", html.escape(text), trusted=False).props("translate=no")
 
     def _comparison(self) -> None:
         with ui.element("div").classes("wb-compare wb-serif"):
@@ -101,7 +115,7 @@ class DocumentPane:
                         if cid:
                             self._target(cid, which)
                         else:
-                            tag("span", html.escape(row[which]), trusted=False)
+                            tag("span", html.escape(row[which]), trusted=False).props("translate=no")
 
     def _prose(self) -> None:
         with ui.element("div").classes("wb-sheet"):

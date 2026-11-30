@@ -189,7 +189,7 @@ class Session:
             return []
         if status not in ("accepted", "rejected"):
             raise ValueError("批量操作只支持采用改稿或保留原稿")
-        self.record(targets, f"批量{view_label(status)} {len(targets)} 处")
+        self.record(targets, f"批量{DECISION_ZH[status]} {len(targets)} 处")
         return state.batch_decide(self.review, targets, status)
 
     def round_snapshot(self) -> dict:
@@ -236,7 +236,3 @@ class Session:
 
     def forget(self) -> None:
         self.storage.pop(STORE_KEY, None)
-
-
-def view_label(status: str) -> str:
-    return DECISION_ZH["accepted" if status == "accepted" else "rejected"]
