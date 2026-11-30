@@ -274,7 +274,10 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
         progress_error("")
         loading = True
         try:
-            if sess.storage.get(STORE_KEY) and not await confirm_replacement():
+            existing = sess.storage.get(STORE_KEY)
+            existing_title = existing.get("title") if isinstance(existing, dict) else None
+            is_builtin_saved = any(existing_title in titles.values() for titles in EXAMPLE_TITLES.values())
+            if existing and not is_builtin_saved and not await confirm_replacement(existing_title):
                 return
             note = ui.notification("正在核对进度文件与文稿……" if saved is not None else "正在检查两份文稿……",
                                    spinner=True, timeout=None)
@@ -302,11 +305,14 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
         sess.persist()
         enter(message)
 
-    async def confirm_replacement() -> bool:
+    async def confirm_replacement(existing_title: str | None = None) -> bool:
         with ui.dialog().props('aria-label="开始新的审阅"') as dialog, ui.element("div").classes("wb-dialog"):
             tag("h3", "开始新的审阅？")
-            tag("p", "本机已有保存的文稿。开始新审阅会替换这份存档及其历史轮次。"
-                     "可以先继续上次审阅，导出需要的记录。")
+            if isinstance(existing_title, str) and existing_title.strip():
+                tag("p", f"当前本机保存着《{existing_title.strip()}》的审阅进度。开始新审阅会替换这份存档及其历史轮次。")
+            else:
+                tag("p", "本机已有保存的文稿。开始新审阅会替换这份存档及其历史轮次。"
+                         "可以先继续上次审阅，导出需要的记录。")
             with ui.element("div").classes("wb-actions wb-end"):
                 button("返回", lambda: dialog.submit(False)).props("data-autofocus")
                 button("替换并开始", lambda: dialog.submit(True), "wb-btn primary")
@@ -406,9 +412,9 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                             tag("span", step_text)
                 button("用示例体验（1 分钟）", lambda: start_example("short", guided=True), "wb-btn wb-flow-try")
         with ui.element("div").classes("wb-import-formats"):
-            with disclosure("Word、PDF 怎么导入？", "wb-conversion"):
-                tag("p", "在 Word 里选「文件 → 另存为 → 纯文本（.txt）」，编码选择 UTF-8。PDF 中能选中的文字可以直接复制到输入框。")
-                tag("p", "也可以用微软的 MarkItDown 把 Word（.docx）或 PDF 转成 .md，再选择生成的文件。旧版 .doc 请先用 Word 另存为 .docx。")
+            with disclosure("PDF 或旧版 .doc 怎么导入？", "wb-conversion"):
+                tag("p", "支持直接拖入或选择 .txt、.md 和 Word（.docx）文件。旧版 .doc 请先在 Word 里另存为 .docx。")
+                tag("p", "PDF 中能选中的文字可以直接复制，或用微软 MarkItDown 转成 .md 后导入：")
                 tag("code", 'markitdown "原稿.pdf" -o "原稿.md"')
                 tag("p", "扫描版 PDF 需要先做文字识别。")
                 ui.link("打开 MarkItDown 安装与使用说明", "https://github.com/microsoft/markitdown#installation",
@@ -452,8 +458,8 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                             f'dense borderless options-dense aria-label="{zh}格式"')
                     fields[side] = ProseEditor(label=zh, on_commit=lambda text, side=side: show_count(side, text)).classes("wb-paste")
                     with ui.element("div").classes("wb-file-row"):
-                        file_picker(f"拖入或选择{zh}", ".txt,.md,.markdown", lambda e, s=side: on_upload(s, e), show_error,
-                                    rejected="请选择纯文本或 Markdown 文件。Word 和 PDF 请按上方指引转换。")
+                        file_picker(f"拖入或选择{zh}", ".txt,.md,.markdown,.docx", lambda e, s=side: on_upload(s, e), show_error,
+                                    rejected="请选择纯文本、Markdown 或 Word（.docx）文件。PDF 和旧版 .doc 请按上方指引转换。")
                         file_labels[side] = ui.label("").classes("wb-file-name").props("aria-live=polite")
                         counts[side] = ui.label("0 字").classes("wb-file-count")
         error = tag("div", "", "wb-err").props("role=alert")

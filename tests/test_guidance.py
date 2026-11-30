@@ -93,9 +93,9 @@ async def check():
     with ui.column():
         import_view(session, lambda *_: None, guide=guide)
 
-    assert storage[GUIDE_KEY] == "seen"
+    assert GUIDE_KEY not in storage
     welcome_texts = [getattr(e, "content", "") or getattr(e, "text", "") for e in guide.welcome.descendants()]
-    assert "跳过" in welcome_texts
+    assert "关闭" in welcome_texts
     assert "用示例体验（1 分钟）" in welcome_texts
 
     title, names, texts = load_example("short", "zh-CN")
@@ -277,6 +277,8 @@ const cases = [
   ["新增引用“(Wang, 2021)”；删去引用“[4]”", "新增引用“(Wang, 2021)”；刪去引用“[4]”", "Added citation “(Wang, 2021)”; Removed citation “[4]”"],
   ["撤销（暂无可用操作） · ⌘Z", "撤銷（暫無可用操作） · ⌘Z", "Undo (Unavailable) · ⌘Z"],
   ["撤销 第 2 处 采用改稿 · ⌘Z", "撤銷 第 2 處 採用改稿 · ⌘Z", "Undo Change 2: Accept revision · ⌘Z"],
+  ["请按下列意见只修改对应的句段，其余文字尽量保持不变。", "請按下列意見只修改對應的句段，其餘文字盡量保持不變。", "Edit only the listed passages according to the notes below; keep the rest unchanged."],
+  ["请结合全文重新改写结构和表达。作者指定的文本和保留事项应落实到全文，已采用的写法用作参考。", "請結合全文重新改寫結構和表達。作者指定的文本和保留事項應落實到全文，已採用的寫法用作參考。", "Rewrite structure and phrasing across the full text while applying every author instruction and keeping adopted wording as reference."],
 ];
 for (const [src, expTw, expEn] of cases) {
   const gotTw = translate(src, "zh-TW");
