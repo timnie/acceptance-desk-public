@@ -480,9 +480,12 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                 with ui.element("button").classes("wb-btn wb-example-trigger").props(
                         'type=button aria-haspopup=menu'):
                     tag("span", "打开示例")
-                    with ui.menu().classes("wb-more-menu").props('anchor="top left" self="bottom left" :offset="[0, 8]"'):
-                        menu_action("短文示例", lambda: start_example("short"))
-                        menu_action("长文示例", lambda: start_example("long"))
+                    with ui.menu().classes("wb-more-menu").props('anchor="top left" self="bottom left" :offset="[0, 8]"') as ex_menu:
+                        for ex_label, ex_kind in (("短文示例", "short"), ("长文示例", "long")):
+                            async def pick_example(kind=ex_kind) -> None:
+                                ex_menu.close()
+                                await start_example(kind)
+                            button(ex_label, pick_example, "wb-menu-row")
                 start_button = button("开始检查", start_typed, "wb-btn primary wb-btn-idle")
         if guide is not None:
             guide.mount_import(guide_button, try_example=lambda: start_example("short", guided=True))
