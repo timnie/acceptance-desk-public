@@ -412,9 +412,9 @@ def import_view(sess: Session, enter, dark: ui.dark_mode | None = None, *,
                             tag("span", step_text)
                 button("用示例体验（1 分钟）", lambda: start_example("short", guided=True), "wb-btn wb-flow-try")
         with ui.element("div").classes("wb-import-formats"):
-            with disclosure("Word、PDF 怎么导入？", "wb-conversion"):
-                tag("p", "在 Word 里选「文件 → 另存为 → 纯文本（.txt）」，编码选择 UTF-8。PDF 中能选中的文字可以直接复制到输入框。")
-                tag("p", "也可以用微软的 MarkItDown 把 Word（.docx）或 PDF 转成 .md，再选择生成的文件。旧版 .doc 请先用 Word 另存为 .docx。")
+            with disclosure("PDF 或旧版 .doc 怎么导入？", "wb-conversion"):
+                tag("p", "支持直接拖入或选择 .txt、.md 和 Word（.docx）文件。旧版 .doc 请先在 Word 里另存为 .docx。")
+                tag("p", "PDF 中能选中的文字可以直接复制，或用微软 MarkItDown 转成 .md 后导入：")
                 tag("code", 'markitdown "原稿.pdf" -o "原稿.md"')
                 tag("p", "扫描版 PDF 需要先做文字识别。")
                 ui.link("打开 MarkItDown 安装与使用说明", "https://github.com/microsoft/markitdown#installation",

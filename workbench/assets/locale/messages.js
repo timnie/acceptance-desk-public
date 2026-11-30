@@ -602,4 +602,12 @@ export const messages = [
     ["请结合全文重新改写结构和表达。作者指定的文本和保留事项应落实到全文，已采用的写法用作参考。", "請結合全文重新改寫結構和表達。作者指定的文本和保留事項應落實到全文，已採用的寫法用作參考。", "Rewrite structure and phrasing across the full text while applying every author instruction and keeping adopted wording as reference."],
     ["请选择纯文本、Markdown 或 Word（.docx）文件。PDF 和旧版 .doc 请按上方指引转换。", "請選擇純文字、Markdown 或 Word（.docx）檔案。PDF 和舊版 .doc 請按上方指引轉換。", "Choose a plain text, Markdown, or Word (.docx) file. Convert PDF or legacy .doc files using the guide above."],
     ["当前本机保存着《{value}》的审阅进度。开始新审阅会替换这份存档及其历史轮次。", "目前本機儲存著《{value}》的審閱進度。開始新審閱會替換這份存檔及其歷史輪次。", "Your saved review for “{value}” is stored on this device. Starting a new review will replace that save and its round history."],
+    ["PDF 或旧版 .doc 怎么导入？", "PDF 或舊版 .doc 怎麼匯入？", "How to import PDF or legacy .doc?"],
+    ["支持直接拖入或选择 .txt、.md 和 Word（.docx）文件。旧版 .doc 请先在 Word 里另存为 .docx。", "支援直接拖入或選擇 .txt、.md 和 Word（.docx）檔案。舊版 .doc 請先在 Word 裡另存為 .docx。", "Drop or choose .txt, .md, or Word (.docx) files directly. Save legacy .doc files as .docx in Word first."],
+    ["PDF 中能选中的文字可以直接复制，或用微软 MarkItDown 转成 .md 后导入：", "PDF 中能選取的文字可以直接複製，或用微軟 MarkItDown 轉成 .md 後匯入：", "Copy selectable text from a PDF, or convert it to .md with Microsoft MarkItDown:"],
+    ["「{value}」不是 .txt、.md 或 .docx 文件。PDF 和旧版 .doc 请先转换后再导入。", "「{value}」不是 .txt、.md 或 .docx 檔案。PDF 和舊版 .doc 請先轉換後再匯入。", "“{value}” is not a .txt, .md, or .docx file. Convert PDF or legacy .doc files before importing."],
+    ["{label}「{value}」 体积过大，请拆分为较小文档后再导入。", "{label}「{value}」體積過大，請拆分為較小文件後再匯入。", "{label} “{value}” is too large. Split it into smaller documents before importing."],
+    ["{label}「{value}」 不是有效的 Word（.docx）文档，缺少正文内容。", "{label}「{value}」不是有效的 Word（.docx）文件，缺少正文內容。", "{label} “{value}” is not a valid Word (.docx) document (missing body text)."],
+    ["{label}「{value}」 不是有效的 .docx 文件。旧版 .doc 请先在 Word 中另存为 .docx 或 .txt。", "{label}「{value}」不是有效的 .docx 檔案。舊版 .doc 請先在 Word 中另存為 .docx 或 .txt。", "{label} “{value}” is not a valid .docx file. Save legacy .doc files as .docx or .txt in Word first."],
+    ["{label}「{value}」 的正文 XML 已损坏，请重新保存后再导入。", "{label}「{value}」的正文 XML 已損壞，請重新儲存後再匯入。", "{label} “{value}” has corrupted body XML. Resave the document before importing."],
 ];

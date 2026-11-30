@@ -56,7 +56,7 @@ You can also [download Build 13 unsigned preview installer (EXE)](https://github
 
 ## Quick start
 
-1. Open Acceptance Desk. Click "Try 1-minute sample" on first launch for the 3-step interactive walkthrough, or paste or import two UTF-8 versions of a manuscript (TXT or Markdown).
+1. Open Acceptance Desk. Click "Try 1-minute sample" on first launch for the 3-step interactive walkthrough, or paste or import two versions of a manuscript (`.txt`, `.md`, or Word `.docx`).
 2. Read edits inline or switch to the side-by-side view. Pick a change, accept the revision or keep the original, and add an optional note for AI if needed.
 3. Preview the merged draft and export the final text and review record. You can also save your progress and resume later.
 
