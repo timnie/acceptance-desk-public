@@ -95,7 +95,7 @@ def serve(profile: Path, model: Path | None, close: WindowClose):
             while not server.started:
                 if not thread.is_alive() or time.monotonic() > deadline:
                     raise RuntimeError("工作台本机服务未能启动。")
-                time.sleep(0.03)
+                thread.join(0.002)
             yield url
         finally:
             server.should_exit = True

@@ -14,8 +14,9 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from functools import lru_cache
 
-from .text import Sentence, split_paragraphs, split_sentences
+from .text import Sentence, _split_paragraph, split_paragraphs
 
 # 一对句子允许配对的最低相似度。未调优的初始值，选定流程见 handoff §7
 PAIR_MIN_RATIO = 0.5
@@ -125,11 +126,41 @@ def _align_sentences(o_full: str, r_full: str, orig: list[Sentence], rev: list[S
     return items
 
 
-def _by_paragraph(sents: list[Sentence], count: int) -> list[list[Sentence]]:
-    groups: list[list[Sentence]] = [[] for _ in range(count)]
-    for s in sents:
-        groups[s.paragraph].append(s)
-    return groups
+def _diagonal_is_optimal(original: list[str], revised: list[str]) -> bool:
+    # A positive diagonal is optimal if no cell in its row can score higher.
+    # Intersect unary character counts to bound matched characters without diffing.
+    if len(original) != len(revised) or not original:
+        return False
+    diagonal = [pair_ratio(a, b) for a, b in zip(original, revised)]
+    if not all(round(score, 9) > 0 for score in diagonal):
+        return False
+    rows = [Counter(text) for text in original + revised]
+    widths = {}
+    for row in rows:
+        for char, count in row.items():
+            widths[char] = max(widths.get(char, 0), count)
+    offsets = {}
+    size = 0
+    for char, width in widths.items():
+        offsets[char] = size
+        size += width
+    if size > 8192:
+        return False
+    masks = [sum(((1 << count) - 1) << offsets[char] for char, count in row.items()) for row in rows]
+    n = len(original)
+    buckets: dict[int, set[int]] = {}
+    envelopes: dict[int, int] = {}
+    for mask, length in zip(masks[n:], map(len, revised)):
+        buckets.setdefault(length, set()).add(mask)
+        envelopes[length] = envelopes.get(length, 0) | mask
+    for mask, text, score in zip(masks[:n], original, diagonal):
+        for length, envelope in envelopes.items():
+            total = len(text) + length
+            if 2.0 * (mask & envelope).bit_count() / total <= score:
+                continue
+            if any(2.0 * (mask & other).bit_count() / total > score for other in buckets[length]):
+                return False
+    return True
 
 
 def _pair_paragraphs(o_texts: list[str], r_texts: list[str]) -> list[tuple[int | None, int | None]]:
@@ -137,6 +168,8 @@ def _pair_paragraphs(o_texts: list[str], r_texts: list[str]) -> list[tuple[int |
     返回 (原稿段下标 | None, 改稿段下标 | None) 序列；None 表示整段新增或删除。
     这里不设相似度下限：配对只限定句子在哪两段之间对齐，句子能否配对仍由 PAIR_MIN_RATIO 决定。"""
     n, m = len(o_texts), len(r_texts)
+    if n == m and (n <= 1 or _diagonal_is_optimal(o_texts, r_texts)):
+        return [(i, i) for i in range(n)]
     best = [[float("-inf")] * (m + 1) for _ in range(n + 1)]
     back: list[list[tuple[int, int] | None]] = [[None] * (m + 1) for _ in range(n + 1)]
     best[0][0] = 0.0
@@ -163,8 +196,8 @@ def _pair_paragraphs(o_texts: list[str], r_texts: list[str]) -> list[tuple[int |
 
 def _align_items(original: str, revised: str, *, anchor_repeats: bool = True) -> list[_Item]:
     o_paras, r_paras = split_paragraphs(original), split_paragraphs(revised)
-    o_groups = _by_paragraph(split_sentences(original), len(o_paras))
-    r_groups = _by_paragraph(split_sentences(revised), len(r_paras))
+    o_groups = [_split_paragraph(original, a, b, i) for i, (a, b) in enumerate(o_paras)]
+    r_groups = [_split_paragraph(revised, a, b, i) for i, (a, b) in enumerate(r_paras)]
     o_texts = [original[s:e] for s, e in o_paras]
     r_texts = [revised[s:e] for s, e in r_paras]
     items: list[_Item] = []
@@ -187,43 +220,31 @@ def _side(full: str, sents: list[Sentence]) -> Side:
     return Side(_span_text(full, sents), sents[0].start, sents[-1].end, sents[0].paragraph)
 
 
-def _anchor(items: list[_Item], k: int, side: str, has_text: bool) -> tuple[int, int | None]:
-    """新增 / 删除的空侧定位（schema §2.4）：前一个已对齐项该侧的 end，否则后一个的 start，否则 0。"""
-    for idx in range(k - 1, -1, -1):
-        it = items[idx]
-        if it.orig and it.rev:
-            s = getattr(it, side)[-1]
-            return s.end, s.paragraph
-    for idx in range(k + 1, len(items)):
-        it = items[idx]
-        if it.orig and it.rev:
-            s = getattr(it, side)[0]
-            return s.start, s.paragraph
-    return 0, (0 if has_text else None)
+@lru_cache(maxsize=1)
+def _alignment_rows(original: str, revised: str, anchor_repeats: bool = True) -> tuple[Pair, ...]:
+    """Immutable positions shared by audit and derivation. No author decisions are cached."""
+    items = _align_items(original, revised, anchor_repeats=anchor_repeats)
+    first = next((item for item in items if item.orig and item.rev), None)
+    if first:
+        anchors = tuple(Side("", part.start, part.start, part.paragraph)
+                        for part in (first.orig[0], first.rev[0]))
+    else:
+        anchors = (Side("", 0, 0, 0 if original.strip() else None),
+                   Side("", 0, 0, 0 if revised.strip() else None))
+    rows = []
+    for item in items:
+        old = _side(original, item.orig) if item.orig else anchors[0]
+        new = _side(revised, item.rev) if item.rev else anchors[1]
+        if item.orig and item.rev:
+            anchors = tuple(Side("", part.end, part.end, part.paragraph)
+                            for part in (item.orig[-1], item.rev[-1]))
+        rows.append(Pair(item.kind if old.text != new.text else "equal", old, new))
+    return tuple(rows)
 
 
 def align(original: str, revised: str, *, anchor_repeats: bool = True) -> list[Pair]:
-    """对齐规范化全文，返回按 schema §2.7 排序的修改。
-
-    anchor_repeats=False 时，重复段落和句子交给邻近位置一起配对。
-    """
-    items = _align_items(original, revised, anchor_repeats=anchor_repeats)
-    o_has = bool(split_paragraphs(original))
-    r_has = bool(split_paragraphs(revised))
-    pairs: list[Pair] = []
-    for k, it in enumerate(items):
-        if it.kind == "equal":
-            continue
-        if it.kind == "0-1":
-            pos, para = _anchor(items, k, "orig", o_has)
-            pairs.append(Pair("0-1", Side("", pos, pos, para), _side(revised, it.rev)))
-        elif it.kind == "1-0":
-            pos, para = _anchor(items, k, "rev", r_has)
-            pairs.append(Pair("1-0", _side(original, it.orig), Side("", pos, pos, para)))
-        else:
-            o, r = _side(original, it.orig), _side(revised, it.rev)
-            if o.text == r.text:  # 对齐后完全相同的不进 changes
-                continue
-            pairs.append(Pair(it.kind, o, r))
-    pairs.sort(key=lambda p: (p.original.start, p.original.end, p.revised.start, p.revised.end))
-    return pairs
+    """Return the changed rows in schema order."""
+    return sorted(
+        (row for row in _alignment_rows(original, revised, anchor_repeats) if row.alignment != "equal"),
+        key=lambda row: (row.original.start, row.original.end, row.revised.start, row.revised.end),
+    )

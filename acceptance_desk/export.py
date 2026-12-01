@@ -3,7 +3,7 @@
 接口说明见 docs/export.md。要点：
 
 - AuditReport 只列出修改项，没有未修改句和句间空白的映射，单靠报告不能无损拼接。
-  这里用 audit() 同一套对齐，从两份规范化全文重算完整对齐序列（含未修改句），
+  这里与 audit() 共用两份规范化全文的完整对齐序列（含未修改句），
   先核对其中的修改项与报告逐条一致（对齐类型、两侧位置与文本），再按字符位置拼接。
   全程不做字符串查找或替换。
 - 句子之外只剩空白（换行、空格、缩进）。修改句前面的空白跟随该修改的决定；
@@ -19,10 +19,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .align import _align_items, _anchor
+from .align import _alignment_rows
 from .decisions import (DECISION_STATUSES, STATUS_ZH, ReviewDataError, check_reviewed_report,
                         decision_errors)
-from .text import normalize, split_paragraphs
+from .text import _PARAGRAPH_SEP, normalize
 
 __all__ = ["merge_decisions", "layout_differences", "document_segments", "review_record_markdown",
            "MergeResult", "LayoutDiff", "MergeError", "PendingDecisions", "decision_errors",
@@ -98,28 +98,9 @@ def _walk(report: dict, original: str, revised: str) -> tuple[list[_Seg], str, s
     for c in report["changes"]:
         o, r = c["original"], c["revised"]
         by_key[_key(c["alignment"], (o["start"], o["end"]), (r["start"], r["end"]))] = c
-    items = _align_items(original, revised)
-    o_has, r_has = bool(split_paragraphs(original)), bool(split_paragraphs(revised))
-    raw = []
-    for k, it in enumerate(items):
-        o_span = (it.orig[0].start, it.orig[-1].end) if it.orig else None
-        r_span = (it.rev[0].start, it.rev[-1].end) if it.rev else None
-        if it.kind == "0-1":
-            pos, _ = _anchor(items, k, "orig", o_has)
-            key = _key("0-1", (pos, pos), r_span)
-        elif it.kind == "1-0":
-            pos, _ = _anchor(items, k, "rev", r_has)
-            key = _key("1-0", o_span, (pos, pos))
-        elif it.kind == "equal" or original[o_span[0]:o_span[1]] == revised[r_span[0]:r_span[1]]:
-            key = None
-        else:
-            key = _key(it.kind, o_span, r_span)
-        raw.append((key, o_span, r_span))
-    keys = [k for k, *_ in raw if k is not None]
     if len(by_key) != len(report["changes"]):
         raise MergeError("记录里有两条修改的位置完全相同（位置重复），无法安全合并。")
-    if sorted(keys) != sorted(by_key):
-        raise MergeError("记录里的修改与重新对齐的结果不一致（可能来自不同版本的工具或被改动），无法安全合并。")
+    mismatch = "记录里的修改与重新对齐的结果不一致（可能来自不同版本的工具或被改动），无法安全合并。"
 
     def gap(full: str, cur: int, span):
         g = full[cur:span[0]]
@@ -128,16 +109,23 @@ def _walk(report: dict, original: str, revised: str) -> tuple[list[_Seg], str, s
         return g
 
     segs, po, pr = [], 0, 0
-    for key, o_span, r_span in raw:
+    for row in _alignment_rows(original, revised, True):
+        o, r = (row.original.start, row.original.end), (row.revised.start, row.revised.end)
+        change = None if row.alignment == "equal" else by_key.pop(_key(row.alignment, o, r), None)
+        if change is None and row.alignment != "equal":
+            raise MergeError(mismatch)
+        o_span, r_span = o if row.original.text else None, r if row.revised.text else None
         if (o_span and o_span[0] < po) or (r_span and r_span[0] < pr):
             raise MergeError("对齐序列不是单调的，无法按位置合并。")
-        segs.append(_Seg(by_key[key] if key else None, o_span, r_span,
+        segs.append(_Seg(change, o_span, r_span,
                          gap(original, po, o_span) if o_span else None,
                          gap(revised, pr, r_span) if r_span else None, po, pr))
         if o_span:
             po = o_span[1]
         if r_span:
             pr = r_span[1]
+    if by_key:
+        raise MergeError(mismatch)
     tail_o, tail_r = original[po:], revised[pr:]
     if tail_o.strip() or tail_r.strip():
         raise MergeError("对齐结果没有覆盖全部正文，无法无损合并。")
@@ -247,10 +235,10 @@ def merge_decisions(report: dict, original: str, revised: str, *, pending: str =
     out: list[str] = []
     diffs, choices = [], []
     change_spans = {}
+    skipped_breaks: dict[str, str] = {}
     offset = 0
 
-    def free_gap(k: int, g_o: str, g_r: str) -> str:
-        side = state if layout == "follow" else layout
+    def free_gap(k: int, side: str, g_o: str, g_r: str) -> str:
         if k in layout_at:
             diffs.append(layout_at[k])
             choices.append(side)
@@ -258,21 +246,41 @@ def merge_decisions(report: dict, original: str, revised: str, *, pending: str =
 
     for k, s in enumerate(segs):
         if s.change is None:
-            block = free_gap(k, s.g_o, s.g_r) + original[s.o_span[0]:s.o_span[1]]
+            side = state if layout == "follow" else layout
+            gap = free_gap(k, side, s.g_o, s.g_r)
+            text = original[s.o_span[0]:s.o_span[1]]
         else:
             side, text = _choice(s.change, pending)
-            gap = s.g_o if side == "original" else s.g_r
+            if side == "original":
+                gap, other_side, other_gap = s.g_o, "revised", s.g_r
+            else:
+                gap, other_side, other_gap = s.g_r, "original", s.g_o
+            if (gap is None and not text and s.change["decision"]["status"] != "edited"
+                    and other_gap and _PARAGRAPH_SEP.search(other_gap)):
+                skipped_breaks[other_side] = other_gap
             if gap is None:  # 编辑过的删除句沿用原稿侧空白
                 gap = s.g_o or ""
-            if not text:  # 删除句子及其前导空白
-                gap = ""
+            state = side
+
+        if text:
+            # 同侧的段首句被跳过时，把段界交给该段第一处保留的正文。
+            if side in skipped_breaks and not _PARAGRAPH_SEP.search(gap):
+                _, newline, indentation = gap.rpartition("\n")
+                paragraph_gap = skipped_breaks[side]
+                if newline:
+                    gap = paragraph_gap.rpartition("\n")[0] + newline + indentation
+                else:
+                    gap = paragraph_gap
+            skipped_breaks.clear()
+        else:
+            gap = ""
+        if s.change is not None:
             start = offset + len(gap)
             change_spans[s.change["id"]] = (start, start + len(text))
-            block = gap + text
-            state = side
+        block = gap + text
         out.append(block)
         offset += len(block)
-    out.append(free_gap(len(segs), tail_o, tail_r))
+    out.append(free_gap(len(segs), state if layout == "follow" else layout, tail_o, tail_r))
 
     return MergeResult(text="".join(out), draft=bool(pending_ids), pending_policy=pending,
                        counts={s: counts.get(s, 0) for s in DECISION_STATUSES},
@@ -294,7 +302,7 @@ def document_segments(report: dict, original: str, revised: str) -> list[dict]:
     out, para = [], 0
     for s in segs:
         gap = s.g_r if s.g_r is not None else (s.g_o or "")
-        if out and re.search(r"\n\s*\n", gap):
+        if out and _PARAGRAPH_SEP.search(gap):
             para += 1
         o = original[s.o_span[0]:s.o_span[1]] if s.o_span else ""
         r = revised[s.r_span[0]:s.r_span[1]] if s.r_span else ""
