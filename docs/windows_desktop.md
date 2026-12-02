@@ -6,6 +6,6 @@ Windows 和 macOS 桌面版共用工作台、文稿审阅、模型连接、轮�
 
 ## 构建和验收
 
-Windows 构建工作流使用锁定的 Python 依赖、PyInstaller 和 Inno Setup。在 GitHub 打开该提交的「Windows desktop」运行页。Windows 测试通过后可在页面底部的 Artifacts 下载预览安装程序。安装后的桌面验收结果见同一运行页。
+Windows 构建工作流使用锁定的 Python 依赖、PyInstaller 和 Inno Setup。相关文件推送到分支时运行，也可在 Actions 中手动启动。发布标签沿用通过验收的现有安装包。在「Windows desktop」运行页查看原生验收结果，并从 Artifacts 下载该次通过验收的安装器。
 
 验收脚本安装成品并启动原生 WebView2，检查首次教程、单实例、内置样稿、对校、审阅决定、快捷键、模拟中文组合输入、导出入口、退出保存、重开恢复及卸载保留数据。核对完整原生交互时，还要操作系统文件选择和保存对话框、真实中文输入法候选窗、系统外观切换、保存写入失败后的恢复，以及用户实际使用的 CLI 和 API 连接。使用虚构稿件和独立测试存储。工作台检查步骤见[手工验收表](workbench-testing.md)。

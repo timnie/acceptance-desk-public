@@ -1,4 +1,4 @@
-"""段落 / 句子两级对齐（handoff §2.5，schema §2.4、§2.6、§2.7）。
+"""段落 / 句子两级对齐（schema §2.4、§2.6、§2.7）。
 
 1. 段落层：difflib.SequenceMatcher 锚定完全相同的段落；
    其余段落再按顺序配对（动态规划，总相似度最大），没配上的段落整段算新增 / 删除。
@@ -19,7 +19,7 @@ from functools import lru_cache
 
 from .text import Sentence, _split_paragraph, split_paragraphs
 
-# 一对句子允许配对的最低相似度。未调优的初始值，选定流程见 handoff §7
+# 一对句子允许配对的最低相似度。初始值，评测口径见 docs/evaluation.md
 PAIR_MIN_RATIO = 0.5
 
 # 每步消费的原稿项和改稿项。同分且合并次数相同时，保留靠前的走法。

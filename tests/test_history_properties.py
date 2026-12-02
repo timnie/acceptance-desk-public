@@ -1,14 +1,4 @@
-"""Generated backend contracts from the available Python history.
-
-The history report maps to these tests: input/type boundaries (779e92d), signed
-numbers and offsets (PR #14), source preservation and BOM handling (test_cli),
-review restore and undo (test_review_ui and test_workbench_session), citation
-movement and model-free review (code-health-2026-11-23), scope request freshness
-and evidence uncertainty (docs/scope-review), and the saved alignment contract.
-Navigation, disk confirmation, and one-snapshot evaluation come from
-docs/code_health_2026-11-21.md. Locale UI, installed package, and release
-assets require separate fixtures.
-"""
+"""Regression contracts for audit, restore, export, and scope review."""
 
 from __future__ import annotations
 

@@ -47,4 +47,4 @@ uv run acceptance-desk examples/original.txt examples/revised.txt --out report.j
 - 删除整句；
 - 新增套话。
 
-另有两处规则没有标出（“显著高于”和因果化改写），可用来检查“其余修改”同样需要逐组确认。用户任务脚本 `docs/user_tasks.md` 使用这份示例。
+另有两处规则没有标出（“显著高于”和因果化改写），可用来检查“其余修改”同样需要逐组确认。[工作台验收](../docs/workbench-testing.md)可使用这份示例。
