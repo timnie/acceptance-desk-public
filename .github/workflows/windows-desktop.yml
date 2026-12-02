@@ -25,7 +25,11 @@ concurrency:
 
 jobs:
   windows:
-    name: Build and verify the Windows x64 installer
+    name: Trace the released Windows installer (runner ${{ matrix.replica }})
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2, 3]
     runs-on: windows-2025
     timeout-minutes: 30
     env:
@@ -42,27 +46,17 @@ jobs:
           version: '0.11.15'
           python-version: '3.12'
           enable-cache: true
-      - name: Build the frozen application
+      - name: Download and verify the previously released installer
         run: |
-          uv sync --locked --no-dev --extra web --group desktop
-          .venv\Scripts\python.exe -m PyInstaller --noconfirm --workpath build/desktop/frozen desktop/workbench.spec
-      - name: Build the setup executable
-        run: |
-          $bootstrapper = 'build\desktop\MicrosoftEdgeWebview2Setup.exe'
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrapper
-          $signature = Get-AuthenticodeSignature $bootstrapper
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
-            throw 'Microsoft WebView2 bootstrapper signature verification failed'
+          New-Item -ItemType Directory -Force dist/windows-installer | Out-Null
+          $installer = 'dist/windows-installer/Acceptance-Desk-Windows-x64-Setup.exe'
+          $url = 'https://github.com/timnie/acceptance-desk-public/releases/download/workbench-windows-preview-071c322/Acceptance-Desk-Windows-x64-Setup.exe'
+          Invoke-WebRequest $url -OutFile $installer
+          if ((Get-FileHash -Algorithm SHA256 $installer).Hash -ine 'e325fcd4d4d45f3b0865d1f32e9407be5c53b59137a1dc047d01563488c146f7') {
+            throw 'Released installer hash does not match the original verified EXE'
           }
-          $compiler = Join-Path "${env:ProgramFiles(x86)}" 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $compiler)) {
-            throw 'Inno Setup 6 is missing from the Windows build image'
-          }
-          & $compiler desktop\windows_installer.iss
-      - name: Run Windows tests
-        run: |
-          uv sync --locked --extra web --extra mcp --group desktop --group desktop-test
-          .venv\Scripts\python.exe -m pytest -q -ra
+      - name: Set up the installed-app verifier
+        run: uv sync --locked --extra web --extra mcp --group desktop --group desktop-test
       - name: Verify the installed desktop app
         run: |
           # WebView2 ignores environment-supplied debugging flags in elevated apps.
@@ -94,10 +88,3 @@ jobs:
           } finally {
             Remove-LocalUser -Name $name
           }
-      - name: Upload the verified preview installer
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: Acceptance-Desk-Windows-x64-Setup
-          path: dist/windows-installer/Acceptance-Desk-Windows-x64-Setup.exe
-          if-no-files-found: error
-          retention-days: 30

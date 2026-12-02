@@ -271,6 +271,25 @@ def open_long_example(page):
 
 
 def check_review(page, root):
+    page.evaluate("""() => {
+        const trace = [];
+        window.reviewPointerTrace = trace;
+        for (const type of ['pointerdown', 'pointerup', 'click']) {
+            document.addEventListener(type, event => {
+                const control = event.target.closest('button');
+                trace.push({
+                    type,
+                    id: control?.id,
+                    className: control?.className,
+                    x: event.clientX,
+                    y: event.clientY,
+                    selected: document.querySelector('.wb-list [aria-current="true"]')?.id,
+                    firstPending: document.querySelector('.wb-list .wb-row:not(.done)')?.id,
+                    focused: document.activeElement?.id,
+                });
+            }, true);
+        }
+    }""")
     upload_long_documents(page, root / "排版验收", revised_suffix="\n")
     button(page, "开始检查").click()
     progress = page.locator(".wb-prog")
@@ -296,39 +315,19 @@ def check_review(page, root):
     decision_heading.press("Control+y")
     expect(progress).to_contain_text("1 / 13")
     expect(button(page, "采用改稿")).to_have_attribute("aria-pressed", "true")
-    page.evaluate("""() => {
-        const trace = [];
-        window.reviewPointerTrace = trace;
-        for (const type of ['pointerdown', 'pointerup', 'click']) {
-            document.addEventListener(type, event => {
-                const control = event.target.closest('button');
-                trace.push({
-                    type,
-                    id: control?.id,
-                    className: control?.className,
-                    x: event.clientX,
-                    y: event.clientY,
-                    selected: document.querySelector('.wb-list [aria-current="true"]')?.id,
-                });
-            }, true);
-        }
-    }""")
     pending = page.locator(".wb-list .wb-row:not(.done)").first
-    pending_id = reject_id = None
     try:
         if not pending.is_visible():
             button(page, "修改目录").click()
-        pending_id = pending.get_attribute("id")
         pending.click()
         expect(page.locator(".wb-decision-title .wb-state")).to_have_class("wb-state pending")
         expect(untouched_row).to_have_attribute("id", row_id)
         reject = button(page, "保留原稿")
-        reject_id = reject.get_attribute("id")
         reject.click()
         expect(progress).to_contain_text("2 / 13")
     finally:
-        print("Review pointer targets:", pending_id, reject_id,
-              page.evaluate("window.reviewPointerTrace"), file=sys.stderr, flush=True)
+        print("Review pointer targets:", page.evaluate("window.reviewPointerTrace")[-12:],
+              file=sys.stderr, flush=True)
 
     expect(button(page, "生成新稿")).to_be_visible()
 
