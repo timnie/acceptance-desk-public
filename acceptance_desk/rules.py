@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 
 from .align import Side
@@ -14,6 +14,13 @@ from .lexicon import Lexicon, categories_for, find_citations, find_hits, find_nu
 
 
 def levenshtein(a: str, b: str) -> int:
+    start = 0
+    while start < min(len(a), len(b)) and a[start] == b[start]:
+        start += 1
+    end = 0
+    while end < min(len(a), len(b)) - start and a[-end - 1] == b[-end - 1]:
+        end += 1
+    a, b = a[start:len(a) - end], b[start:len(b) - end]
     if len(a) < len(b):
         a, b = b, a
     prev = list(range(len(b) + 1))
@@ -41,23 +48,18 @@ def _overlaps(s: int, e: int, regions: list[tuple[int, int]]) -> bool:
     return any(s < r2 and r1 < e for r1, r2 in regions)
 
 
-def _expand(delta: dict[str, int], order: list[str], sign: int) -> list[str]:
-    """把 delta 中符号为 sign 的项按次数展开，词条顺序按 order（该侧出现顺序）中的第一次出现。"""
-    out, seen = [], set()
-    for term in order:
-        if term in seen:
-            continue
-        seen.add(term)
-        n = delta.get(term, 0) * sign
-        out.extend([term] * max(n, 0))
-    return out
+def _expand(delta: dict[str, int], order, sign: int) -> list[str]:
+    return [term for term in dict.fromkeys(order) for _ in range(delta.get(term, 0) * sign)]
+
+
+def _counts_delta(original: Counter, revised: Counter) -> dict[str, int]:
+    return {term: count for term in dict.fromkeys([*original, *revised])
+            if (count := revised[term] - original[term])}
 
 
 def _multiset_diff(orig: list[str], rev: list[str]) -> tuple[list[str], list[str]]:
-    d = dict(Counter(rev))
-    for v in orig:
-        d[v] = d.get(v, 0) - 1
-    return _expand(d, rev, +1), _expand(d, orig, -1)
+    delta = _counts_delta(Counter(orig), Counter(rev))
+    return _expand(delta, rev, +1), _expand(delta, orig, -1)
 
 
 def rule_features(orig: Side, rev: Side, lexicon: Lexicon) -> dict:
@@ -76,21 +78,11 @@ def rule_features(orig: Side, rev: Side, lexicon: Lexicon) -> dict:
             changed = True if regions is None else _overlaps(h["start"] - side.start, h["end"] - side.start, regions)
             hits.append({"side": side_name, **h, "in_changed_region": changed})
 
-    delta: dict[str, dict[str, int]] = {}
-    cats = categories_for(lexicon.version)
-    order_o: dict[str, list[str]] = {c: [] for c in cats}
-    order_r: dict[str, list[str]] = {c: [] for c in cats}
-    for cat in cats:
-        co = Counter(h["term"] for h in o_hits if h["category"] == cat)
-        cr = Counter(h["term"] for h in r_hits if h["category"] == cat)
-        order_o[cat] = [h["term"] for h in o_hits if h["category"] == cat]
-        order_r[cat] = [h["term"] for h in r_hits if h["category"] == cat]
-        d = {}
-        for term in dict.fromkeys(order_o[cat] + order_r[cat]):
-            v = cr[term] - co[term]
-            if v:
-                d[term] = v
-        delta[cat] = d
+    order_o, order_r = defaultdict(Counter), defaultdict(Counter)
+    for hits_on_side, counts in ((o_hits, order_o), (r_hits, order_r)):
+        for hit in hits_on_side:
+            counts[hit["category"]][hit["term"]] += 1
+    delta = {cat: _counts_delta(order_o[cat], order_r[cat]) for cat in categories_for(lexicon.version)}
 
     def removed(cat: str) -> list[str]:
         return _expand(delta[cat], order_o[cat], -1)
@@ -117,7 +109,7 @@ def rule_features(orig: Side, rev: Side, lexicon: Lexicon) -> dict:
         "connective_removed": removed("connective"),
         "defensive_added": added("defensive"),
         "slop_added": added("slop"),
-        **({"attribution_added": added("attribution")} if "attribution" in cats else {}),
+        **({"attribution_added": added("attribution")} if "attribution" in delta else {}),
         "numbers_added": nums_added,
         "numbers_removed": nums_removed,
         "citations_added": cits_added,

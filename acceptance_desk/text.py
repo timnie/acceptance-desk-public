@@ -16,6 +16,7 @@ OPEN_BRACKETS = set("（(【[")
 CLOSE_BRACKETS = set("）)】]")
 
 _PARAGRAPH_SEP = re.compile(r"\n\s*\n")
+_SENTENCE_EVENTS = re.compile("[" + re.escape("".join(TERMINATORS | OPEN_BRACKETS | CLOSE_BRACKETS) + "\n") + "]")
 
 
 @dataclass(frozen=True)
@@ -60,14 +61,15 @@ def _split_paragraph(text: str, start: int, end: int, paragraph: int) -> list[Se
     raw: list[tuple[int, int]] = []
     seg_start = start
     depth = 0  # 未闭合括号层数
-    i = start
-    while i < end:
-        ch = text[i]
+    for event in _SENTENCE_EVENTS.finditer(text, start, end):
+        i = event.start()
+        if i < seg_start:  # 已被上一句的连续标点或右括号吸收
+            continue
+        ch = event[0]
         if ch == "\n":  # 第 7 条：段内换行断句；括号层数也在这里复位，避免一个未闭合括号吞掉全段
             raw.append((seg_start, i))
             seg_start = i + 1
             depth = 0
-            i += 1
             continue
         if ch in OPEN_BRACKETS:
             depth += 1
@@ -81,9 +83,6 @@ def _split_paragraph(text: str, start: int, end: int, paragraph: int) -> list[Se
                 j += 1
             raw.append((seg_start, j))
             seg_start = j
-            i = j
-            continue
-        i += 1
     raw.append((seg_start, end))
 
     out = []

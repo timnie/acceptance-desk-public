@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import sys
 from dataclasses import dataclass, field
+from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
 
@@ -104,13 +105,26 @@ def load_lexicon(path: str | Path | None = None) -> Lexicon:
     return Lexicon(version, max_gap, gap_stop, tuple(entries), patterns)
 
 
+@lru_cache(maxsize=8)
+def _entries_by_initial(entries, max_gap, gap_stop):
+    indexed, unrestricted = {}, []
+    for i, (cat, term, pattern) in enumerate(entries):
+        item = (i, cat, term, pattern)
+        if term and not term.startswith(TEMPLATE_GAP) and pattern == _compile_term(term, max_gap, gap_stop):
+            indexed.setdefault(term[0], []).append(item)
+        else:
+            unrestricted.append(item)
+    return {char: sorted(group + unrestricted) for char, group in indexed.items()}, unrestricted
+
+
 def find_hits(text: str, lexicon: Lexicon, offset: int = 0) -> list[dict]:
     """最左最长、不重叠匹配。返回 {category, term, text, start, end}，位置为 offset + 局部下标。"""
     hits = []
+    indexed, unrestricted = _entries_by_initial(lexicon.entries, lexicon.max_gap, lexicon.gap_stop)
     i, n = 0, len(text)
     while i < n:
         best = None  # (长度, category, term)；同长度保留词表中靠前的词条
-        for cat, term, pat in lexicon.entries:
+        for _, cat, term, pat in indexed.get(text[i], unrestricted):
             m = pat.match(text, i)
             if m and m.end() > i and (best is None or m.end() - i > best[0]):
                 best = (m.end() - i, cat, term)

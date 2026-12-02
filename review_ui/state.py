@@ -53,9 +53,15 @@ def _extract_docx_text(data: bytes, name: str) -> str:
     except ET.ParseError as exc:
         raise ReviewError(f"{name} 的正文 XML 已损坏，请重新保存后再导入。") from exc
     paragraphs: list[str] = []
-    for para in root.iter(f"{_WORD_NS}p"):
+    paragraph_tag = f"{_WORD_NS}p"
+    for para in root.iter(paragraph_tag):
         parts: list[str] = []
-        for elem in para.iter():
+        elements = list(reversed(para))
+        while elements:
+            elem = elements.pop()
+            if elem.tag == paragraph_tag:
+                continue  # 文本框内的段落由外层循环单独提取。
+            elements.extend(reversed(elem))
             if elem.tag == f"{_WORD_NS}t" and elem.text:
                 parts.append(elem.text)
             elif elem.tag == f"{_WORD_NS}tab":
