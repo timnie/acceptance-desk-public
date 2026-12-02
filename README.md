@@ -28,7 +28,7 @@ brew tap timnie/acceptance-desk-public https://github.com/timnie/acceptance-desk
 brew install --cask timnie/acceptance-desk-public/acceptance-desk
 ```
 
-也可[直接下载工作台预览版 2ecfe20（DMG）](https://github.com/timnie/acceptance-desk-public/releases/download/workbench-preview-2ecfe20/Acceptance-Desk-macOS-arm64-2ecfe20-local-preview.dmg)，打开 DMG 后把 App 拖入「应用程序」。预览版尚未公证，首次打开可能需要在[「隐私与安全性」](https://support.apple.com/zh-cn/102445)中单独确认。
+也可[直接下载工作台预览版 ee1c572（DMG）](https://github.com/timnie/acceptance-desk-public/releases/download/review-performance-ee1c572/Acceptance-Desk-macOS-arm64-local-preview.dmg)，打开 DMG 后把 App 拖入「应用程序」。预览版尚未公证，首次打开可能需要在[「隐私与安全性」](https://support.apple.com/zh-cn/102445)中单独确认。
 
 ### Windows · x64
 
@@ -39,7 +39,7 @@ scoop bucket add acceptance-desk https://github.com/timnie/acceptance-desk-publi
 scoop install acceptance-desk/acceptance-desk
 ```
 
-也可[直接下载 Windows 工作台预览版 071c322（EXE）](https://github.com/timnie/acceptance-desk-public/releases/download/workbench-windows-preview-071c322/Acceptance-Desk-Windows-x64-Setup.exe)。安装器未经签名，已通过安装、审阅、恢复进度和导出的原生验收。
+也可[直接下载 Windows 工作台预览版 ee1c572（EXE）](https://github.com/timnie/acceptance-desk-public/releases/download/review-performance-ee1c572/Acceptance-Desk-Windows-x64-Setup.exe)。安装器未经签名，已通过安装、审阅、恢复进度和导出的原生验收。
 
 ### Linux
 
