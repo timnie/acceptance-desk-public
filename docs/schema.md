@@ -103,7 +103,7 @@ def audit(original: str, revised: str, *, mode: str = "auto",
 | `models` | object \| null | `{"nli": {"name", "revision"}, "embedding": {"name", "revision"}}`；rules_only 时为 `null` |
 | `lexicon_version` | str | 词表 `version` |
 | `classifier` | object | `{"status": "untrained" \| "trained", "name": str \| null, "threshold": float \| null}` |
-| `review_config` | object | 候选原因中 NLI 规则的阈值：`nli_entailment_min`、`nli_contradiction_min`，以及 `tuned`（bool，是否已在验证集上选定并冻结；v0.1 取初始值 0.5、0.5，`tuned = false`）。阈值不在真实测试集上选择，流程见 `docs/handoff.md` §7 |
+| `review_config` | object | 候选原因中 NLI 规则的阈值：`nli_entailment_min`、`nli_contradiction_min`，以及 `tuned`（bool，是否已在验证集上选定并冻结；v0.1 取初始值 0.5、0.5，`tuned = false`）。阈值不在真实测试集上选择，流程见[训练与阈值选择](training.md#训练和选阈值) |
 
 ### 3.2 document
 
@@ -296,7 +296,7 @@ Reason = {"source": "alignment" | "rule" | "nli", "code": str, "detail": str, "t
 | `risk_probability` | `null` | 前四类概率之和 |
 
 历史报告的分类字段按以下约定读取：
-- `review.basis = "classifier"`，`needs_review = risk_probability >= run.classifier.threshold`。`threshold` 在验证集上选定，配置冻结后才在真实测试集上评测（`docs/handoff.md` §7）。
+- `review.basis = "classifier"`，`needs_review = risk_probability >= run.classifier.threshold`。`threshold` 在验证集上选定，配置冻结后才在真实测试集上评测，见[训练与阈值选择](training.md#训练和选阈值)。
 - `needs_review == false` 的条目 `decision.status = "auto_passed"`。
 - `reasons` 和 `flagged` 仍按 §6 生成，用于解释和分组。
 

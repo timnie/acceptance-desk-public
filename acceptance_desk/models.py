@@ -1,4 +1,4 @@
-"""本地 NLI 与句向量模型（handoff §2.8，schema §5.1–§5.2）。
+"""本地 NLI 与句向量模型（schema §5.1–§5.2）。
 
 加载方式与 experiments/step1_smoke_test.py 一致：
 - 只从本地目录加载（local_files_only），不联网、不用 trust_remote_code；

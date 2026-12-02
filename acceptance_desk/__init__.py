@@ -1,6 +1,6 @@
 """AI 改稿验收台核心包：对齐、特征、候选原因与 audit()。
 
-接口格式见 docs/schema.md，实现约定见 docs/handoff.md。
+报告格式见 docs/schema.md。
 """
 
 __version__ = "0.0.1"

@@ -11,15 +11,6 @@
   · <a href="README.en.md">English</a>
 </p>
 
-<p align="center">
-  <a href="docs/workbench.md">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/wb_frontend_20261115_dark.png">
-      <img src="docs/screenshots/wb_frontend_20261115_light.png" width="100%" alt="工作台中的文稿正文和审阅控件">
-    </picture>
-  </a>
-</p>
-
 ## 主要功能
 
 - **原稿和改稿并排看。** 在段落上下文中核对增删和改写，检查数字、引文和措辞的变化。

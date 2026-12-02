@@ -11,15 +11,6 @@
   · <a href="README.md">简体中文</a>
 </p>
 
-<p align="center">
-  <a href="docs/workbench.md">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/wb_frontend_20261115_dark.png">
-      <img src="docs/screenshots/wb_frontend_20261115_light.png" width="100%" alt="Manuscript and review controls in the workbench">
-    </picture>
-  </a>
-</p>
-
 ## Features
 
 - **Compare drafts in context.** Review additions, deletions, and rewrites side by side. Check changes to numbers, citations, and wording.
