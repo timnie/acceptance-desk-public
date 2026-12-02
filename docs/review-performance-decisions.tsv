@@ -1,0 +1,6 @@
+ts	phase	decision	why	evidence	result
+2026-12-02T13:37:01Z	frame	Compare against the PR #7 merge	The desktop checkout and merge had identical source trees	f0a713c	Baseline passed 1134 tests
+2026-12-02T13:37:01Z	audit	Use the full common prefix as the alignment match	It is the longest match and wins the original tie break	tools/benchmark_review_paths.py	Matching output at 138 times the measured speed
+2026-12-02T13:37:01Z	batch	Index changes in each multi-item operation	The old review lookup scanned every preceding edit for each affected ID	tests/test_review_invariants.py	Matching output at 145 times the measured speed
+2026-12-02T13:37:01Z	save	Track each confirmation by its request identity	Two save-disable requests use the same disk marker	tests/test_history_properties.py	One intervening save reproduced the old failure
+2026-12-02T13:37:01Z	scope	Measure source size on production files	Deleting tests and generated files would inflate the reduction	docs/review-performance.md	Code size target unmet

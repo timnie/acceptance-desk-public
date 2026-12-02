@@ -153,8 +153,7 @@ def _ws_kinds(a: str, b: str) -> list[str]:
     return kinds
 
 
-def _md_risk(kinds: list[str], before: str) -> str | None:
-    inside_fence = len(_FENCE.findall(before)) % 2 == 1
+def _md_risk(kinds: list[str], inside_fence: bool) -> str | None:
     if inside_fence:
         return "位于 Markdown 代码块内，空白可能有实际含义"
     if "行首缩进变化" in kinds:
@@ -166,19 +165,31 @@ def _md_risk(kinds: list[str], before: str) -> str | None:
 
 def _layout_list(segs, tail_o, tail_r, po, pr, revised: str, markdown: bool) -> list[tuple[LayoutDiff, int]]:
     """[(差异, 在序列里的位置；尾部为 len(segs))]"""
+    fences = _FENCE.finditer(revised) if markdown else iter(())
+    fence = None
+    inside_fence = False
     out, prev = [], None
+
+    def append(index: int, original_gap: str, revised_gap: str, o_pos: int, r_pos: int) -> None:
+        nonlocal fence, inside_fence
+        position = r_pos + len(revised_gap)
+        if fence is None:
+            fence = next(fences, None)
+        while fence is not None and fence.end() <= position:
+            inside_fence = not inside_fence
+            fence = next(fences, None)
+        kinds = _ws_kinds(original_gap, revised_gap)
+        diff = LayoutDiff(len(out) + 1, original_gap, revised_gap, o_pos, r_pos, prev, kinds,
+                          _md_risk(kinds, inside_fence) if markdown else None)
+        out.append((diff, index))
+
     for k, s in enumerate(segs):
         if s.change is None and s.g_o != s.g_r:
-            kinds = _ws_kinds(s.g_o, s.g_r)
-            d = LayoutDiff(len(out) + 1, s.g_o, s.g_r, s.o_pos, s.r_pos, prev, kinds,
-                           _md_risk(kinds, revised[:s.r_span[0]]) if markdown else None)
-            out.append((d, k))
+            append(k, s.g_o, s.g_r, s.o_pos, s.r_pos)
         if s.change is not None:
             prev = s.change["id"]
     if tail_o != tail_r:
-        kinds = _ws_kinds(tail_o, tail_r)
-        out.append((LayoutDiff(len(out) + 1, tail_o, tail_r, po, pr, prev, kinds,
-                               _md_risk(kinds, revised) if markdown else None), len(segs)))
+        append(len(segs), tail_o, tail_r, po, pr)
     return out
 
 

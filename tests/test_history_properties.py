@@ -432,3 +432,68 @@ def test_example_language_keeps_simple_decisions_and_protects_author_work(
                                new_title, new_names, new_texts)
         assert session.original == new_texts["original"] and session.revised == new_texts["revised"]
         assert session.by_id[cid]["decision"]["status"] == decision
+
+
+@PROPERTY
+@given(st.integers(min_value=1, max_value=8))
+def test_old_confirmation_cannot_confirm_a_later_disable_request(intervening_saves):
+    pytest.importorskip("nicegui")
+    from unittest.mock import Mock, patch
+
+    from workbench import saving
+
+    storage = Mock(filepath="unused.json")
+    session = Mock(save_enabled=False, storage=storage)
+    with patch.object(saving.ui, "timer"):
+        autosave = saving.Autosave(session)
+    autosave.save()
+
+    async def read_older_absence(function, file):
+        for _ in range(intervening_saves):
+            session.save_enabled = True
+            session.saved_revision = "revision-written-to-disk"
+            autosave.save()
+        session.save_enabled = False
+        autosave.save()
+        return ""  # This absence was observed before a newer revision reached disk.
+
+    with patch.object(saving.run, "io_bound", read_older_absence):
+        asyncio.run(autosave._tick())
+    assert not autosave.confirmed
+
+
+@PROPERTY
+@given(st.sampled_from(("short", "long")), st.sampled_from((None, "zh-CN", "zh-TW", "en")))
+def test_example_menu_opens_the_chosen_document_in_the_active_language(kind, language):
+    pytest.importorskip("nicegui")
+    from unittest.mock import patch
+
+    from nicegui import ui
+    from workbench import import_page
+    from workbench.app import import_view
+    from workbench.sample_documents import load_example
+
+    loaded = []
+    session = Session({})
+    options = {} if language is None else {"interface_language": lambda: language}
+    with ui.column() as page:
+        import_view(session, lambda message: loaded.append(session.title), **options)
+    label = "短文示例" if kind == "short" else "长文示例"
+    control = next(element for element in page.descendants() if getattr(element, "content", None) == label)
+    assert control.props["tag"] == "button"
+    click = next(event.handler for event in control._event_listeners.values() if event.type == "click")
+
+    async def local_audit(function, original, revised):
+        return function(original, revised)
+
+    async def open_example():
+        with page:
+            await click()
+
+    with patch.object(import_page.run, "io_bound", local_audit):
+        asyncio.run(open_example())
+    title, names, texts = load_example(kind, language or "zh-CN")
+    assert session.original == texts["original"] and session.revised == texts["revised"]
+    assert session.names == names
+    assert loaded == [title]
+    page.delete()
