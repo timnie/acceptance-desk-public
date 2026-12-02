@@ -20,6 +20,8 @@ The checks execute the production Python functions. The input space for each exh
 
 The common-prefix branch also has an argument for arbitrary input sizes. If the shorter sequence is a prefix, a match at coordinates `(0, 0)` consumes the entire shorter sequence. A longer match is impossible. `SequenceMatcher` breaks length ties by the earliest original position and then the earliest revised position. The remaining opcode is a trailing insertion or deletion, if present. This assumes `autojunk=False`, no junk predicate, and repeat anchoring enabled.
 
+The Markdown fence check also has an argument for all gap positions produced by `_walk`. The revised cursor never moves backward. The end of each revised gap is the end of the prefix used by the previous implementation. The fence pattern only looks for the start of a line, up to three spaces, and three delimiter characters. Truncating at a gap can only remove matches that end later. Toggling for matches with an end at or before the current gap therefore gives the same parity as rescanning each prefix.
+
 A save confirmation has its own identity from creation through the asynchronous read. After the read, only the exact current object can update status. A second request to disable saves has the same disk marker and a distinct request object. A check that compares only marker values fails this case.
 
 An exhaustive check that fails should print or shrink to a small witness. Check that witness against the production entry point before changing the model or assertions. UI events, real disk and browser scheduling, and the complete input space of the document pipeline are outside the finite bounds above.

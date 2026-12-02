@@ -497,3 +497,59 @@ def test_example_menu_opens_the_chosen_document_in_the_active_language(kind, lan
     assert session.names == names
     assert loaded == [title]
     page.delete()
+
+
+@PROPERTY
+@given(st.lists(st.sampled_from(("decided", "inspected", "exported")), max_size=20),
+       st.sampled_from((None, "short", "long")), st.booleans())
+def test_restored_walkthrough_records_only_the_ordered_user_actions(actions, example, returning):
+    pytest.importorskip("nicegui")
+    from workbench.guidance import WALKTHROUGH_KEY, WalkthroughState
+
+    storage = {WALKTHROUGH_KEY: "done"} if returning else {}
+    walkthrough = WalkthroughState(storage)
+    assert walkthrough.enter_workbench(has_changes=True, sample_kind=example) is not returning
+    for end, action in enumerate(actions, start=1):
+        walkthrough.record(action)
+        completed = 0
+        remaining = iter(actions[:end])
+        for target in ("decided", "inspected", "exported"):
+            if target not in remaining:
+                break
+            completed += 1
+        assert walkthrough.stage == (None if returning else ("decide", "inspect", "export", "done")[completed])
+        assert (storage.get(WALKTHROUGH_KEY) == "done") == (returning or completed == 3)
+
+
+@PROPERTY
+@given(IDENTIFIER, st.sampled_from(("old-word", "not-zip", "missing-document", "malformed", "oversized")),
+       st.sampled_from(("原稿", "改稿")))
+def test_word_import_diagnostics_have_complete_translations(filename, failure, side):
+    import ast
+    import re
+    from io import BytesIO
+    from unittest.mock import patch
+    from zipfile import ZipFile
+
+    name = filename + (".doc" if failure == "old-word" else ".docx")
+    package = BytesIO()
+    with ZipFile(package, "w") as archive:
+        if failure in ("malformed", "oversized"):
+            archive.writestr("word/document.xml", b"<w:document>")
+    data = b"text instead of ZIP" if failure == "not-zip" else package.getvalue()
+    max_bytes = 1 if failure == "oversized" else state._DOCX_MAX_XML_BYTES
+    with patch.object(state, "_DOCX_MAX_XML_BYTES", max_bytes), pytest.raises(state.ReviewError) as caught:
+        state.read_upload(data, name, side)
+
+    source = Path(__file__).resolve().parents[1] / "workbench/assets/locale/messages.js"
+    entries = ast.literal_eval(source.read_text(encoding="utf-8").split("export const messages =", 1)[1].strip().rstrip(";"))
+    template = str(caught.value).replace(name, "{value}")
+    if template.startswith(side):
+        template = "{label}" + template[len(side):]
+    slots = sorted(re.findall(r"\{\w+\}", template))
+    english_label = {"原稿": "Original", "改稿": "Revised"}[side]
+    translations = next(row[1:] for row in entries if row[0] == template)
+    for label, translated in zip((side, english_label), translations, strict=True):
+        assert sorted(re.findall(r"\{\w+\}", translated)) == slots
+        rendered = translated.replace("{value}", name).replace("{label}", label)
+        assert name in rendered

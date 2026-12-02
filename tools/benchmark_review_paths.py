@@ -2,6 +2,7 @@
 
 import argparse
 import cProfile
+from dataclasses import asdict
 import hashlib
 import json
 import os
@@ -13,7 +14,7 @@ import time
 
 
 def worker(case, count, profile):
-    from acceptance_desk import audit
+    from acceptance_desk import audit, layout_differences
     from acceptance_desk.align import _alignment_rows
     from workbench.session import Session
 
@@ -35,10 +36,35 @@ def worker(case, count, profile):
         def verify(result):
             changes, undo, redo = result
             assert changes == ids
-            assert len(undo["decisions"]) == len(redo["decisions"]) == count
-            statuses = [row["decision"]["status"] for row in session.review["changes"]]
-            assert statuses == ["accepted"] * count
-            return changes, statuses, undo["decisions"]
+            initial = undo["decisions"]
+            assert list(initial) == ids
+            assert session.undo[-1]["decisions"] == initial
+
+            final = {row["id"]: row["decision"] for row in session.review["changes"]}
+            assert final == redo["decisions"]
+            for row in session.review["changes"]:
+                decision = row["decision"]
+                assert initial[row["id"]]["status"] == "pending"
+                assert decision["status"] == "accepted"
+                assert decision["final_text"] == row["revised"]["text"]
+                assert decision["decided_by"] == "user" and decision["decided_at"]
+            return changes, initial, {cid: {**decision, "decided_at": None}
+                                      for cid, decision in final.items()}
+    elif case == "layout":
+        paragraphs = [f"{'``` ' if i % 11 == 0 else ''}第 {i} 段记录。"
+                      for i in range(count)]
+        original = "\n\n".join(paragraphs)
+        revised = "\n\n\n".join(paragraphs)
+        report = audit(original, revised, mode="rules_only")
+        assert not report["changes"]
+
+        def operation():
+            return layout_differences(report, original, revised, markdown=True)
+
+        def verify(result):
+            assert len(result) == count - 1
+            assert all(diff.markdown_risk for diff in result)
+            return [asdict(diff) for diff in result]
     else:
         if case == "example":
             original, revised = [Path(f"examples/long_{side}.txt").read_text(encoding="utf-8")
@@ -71,7 +97,7 @@ def worker(case, count, profile):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=Path, help="Path to a checkout of the baseline")
-    parser.add_argument("--case", required=True, choices=("append", "batch", "example"))
+    parser.add_argument("--case", required=True, choices=("append", "batch", "example", "layout"))
     parser.add_argument("--count", type=int, default=12000)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--profile", action="store_true")

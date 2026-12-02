@@ -4,3 +4,6 @@ ts	phase	decision	why	evidence	result
 2026-12-02T13:37:01Z	batch	Index changes in each multi-item operation	The old review lookup scanned every preceding edit for each affected ID	tests/test_review_invariants.py	Matching output at 145 times the measured speed
 2026-12-02T13:37:01Z	save	Track each confirmation by its request identity	Two save-disable requests use the same disk marker	tests/test_history_properties.py	One intervening save reproduced the old failure
 2026-12-02T13:37:01Z	scope	Measure source size on production files	Deleting tests and generated files would inflate the reduction	docs/review-performance.md	Code size target unmet
+2026-12-02T13:41:21Z	batch	Compare complete undo and redo states in the benchmark	Initial measurement compared final statuses and only part of the snapshots	docs/review-performance.md	Supersedes 145 times with 138 times after a five-run recheck
+2026-12-02T13:41:21Z	layout	Advance through the Markdown fence matches once	Profiling attributed 0.431 of 0.449 seconds to repeated fence scans	tools/benchmark_review_paths.py	Matching output at 254 times the measured speed
+2026-12-02T13:41:21Z	validation	Test four intentionally broken copies	Each new verification check should reject its own counterexample	tests/test_review_invariants.py	All four mutants rejected
