@@ -37,7 +37,7 @@ brew tap timnie/acceptance-desk-public https://github.com/timnie/acceptance-desk
 brew install --cask timnie/acceptance-desk-public/acceptance-desk
 ```
 
-You can also [download Build 13 (ZIP)](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-macOS-arm64-Build-13.zip), unzip it, and move the app to Applications. The preview is not notarized. macOS may ask you to approve it in [Privacy & Security](https://support.apple.com/en-us/102445) on first launch.
+You can also [download Workbench Preview 2ecfe20 (DMG)](https://github.com/timnie/acceptance-desk-public/releases/download/workbench-preview-2ecfe20/Acceptance-Desk-macOS-arm64-2ecfe20-local-preview.dmg), open the disk image, and move the app to Applications. The preview is not notarized. macOS may ask you to approve it in [Privacy & Security](https://support.apple.com/en-us/102445) on first launch.
 
 ### Windows · x64
 
@@ -48,7 +48,7 @@ scoop bucket add acceptance-desk https://github.com/timnie/acceptance-desk-publi
 scoop install acceptance-desk/acceptance-desk
 ```
 
-You can also [download Build 13 unsigned preview installer (EXE)](https://github.com/timnie/acceptance-desk-public/releases/download/desktop-beta-20261130-build-13/Acceptance-Desk-Windows-x64-Setup-Build-13.exe).
+You can also [download the unsigned Workbench Preview 2ecfe20 installer (EXE)](https://github.com/timnie/acceptance-desk-public/releases/download/workbench-preview-2ecfe20/Acceptance-Desk-Windows-x64-Setup.exe). One automated review progress check failed after installation.
 
 ### Linux
 
