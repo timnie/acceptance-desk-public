@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import html
 from dataclasses import replace
+from functools import partial
 
 from nicegui import run, ui
 
 from acceptance_desk.feedback import SCOPE_LABELS
 
-from .controls import SearchPicker, button, disclosure, file_picker, focus_in, help_icon, segmented, tag
+from .controls import SearchPicker, button, disclosure, file_picker, focus_in, help_icon, open_dialog, segmented, tag
 from .downloads import download_content
 from .model_catalog import API_PRESETS, API_PROTOCOLS, TIER_LABELS, api_efforts, claude_models, effort_label
 from .model_cli import CLIS
@@ -203,6 +204,11 @@ class ModelDialogs:
                 tier.set_options(tiers, value=preferred.get("tier") if preferred.get("tier") in tiers else "")
                 tier.set_visibility(len(tiers) > 1)
 
+            def restore_model(model: str, preferred: dict | None = None) -> None:
+                custom_model.set_value(model)
+                model_field.set_options(model_options(), value=select_model(model))
+                update_fields(preferred)
+
             custom_model.on_value_change(lambda: update_fields())
             if is_api:
                 def show_key_status() -> None:
@@ -214,10 +220,7 @@ class ModelDialogs:
                     key.set_value("")
                     show_key_status()
                     choices = self.catalogs.get(self.route_key(provider, "", protocol.value, address.value), [])
-                    model = selected_model()
-                    custom_model.set_value(model)
-                    model_field.set_options(model_options(), value=select_model(model))
-                    update_fields()
+                    restore_model(selected_model())
 
                 address.on_value_change(update_endpoint)
                 protocol.on_value_change(update_endpoint)
@@ -269,9 +272,7 @@ class ModelDialogs:
                         preferred = {"effort": effort.value, "tier": tier.value}
                         choices, live = await connection.models()
                         self.catalogs[self.route_key(provider, "", connection.protocol, connection.base_url)] = choices
-                        custom_model.set_value(selected_id)
-                        model_field.set_options(model_options(), value=select_model(selected_id))
-                        update_fields(preferred if any(preferred.values()) else None)
+                        restore_model(selected_id, preferred if any(preferred.values()) else None)
                         if is_api:
                             feedback = f"已加载 {len(choices)} 个模型。" if choices else "请手动输入模型 ID。"
                         elif provider in {"claude", "qwen-code"} and choices:
@@ -322,15 +323,6 @@ class ModelDialogs:
                         for button_ in action_buttons:
                             button_.props(remove="disabled")
 
-            async def load_models() -> None:
-                await check("catalog")
-
-            async def test_connection() -> None:
-                await check("test")
-
-            async def use_connection() -> None:
-                await check("apply")
-
             if additional_fields is not None:
                 additional_fields()
             with ui.element("div").classes("wb-actions wb-end wb-model-actions"):
@@ -342,9 +334,9 @@ class ModelDialogs:
                         focus_in(settings_body, ".wb-local-choice summary")
                     actions.append(button("重新扫描 CLI", scan_again))
                 if provider != "bedrock":
-                    actions.append(button("加载模型" if is_api else "检测并加载模型", load_models))
-                actions.append(button("测试连接", test_connection))
-                actions.append(button("使用此连接", use_connection, "wb-btn primary"))
+                    actions.append(button("加载模型" if is_api else "检测并加载模型", partial(check, "catalog")))
+                actions.append(button("测试连接", partial(check, "test")))
+                actions.append(button("使用此连接", partial(check, "apply"), "wb-btn primary"))
 
         def pick(value: str) -> None:
             nonlocal tab
@@ -565,15 +557,12 @@ class ModelDialogs:
                     content.refresh()
 
         def conversation() -> None:
-            for task in request.author_notes:
+            notes = [(f"你的要求 · {task.change_id}", task.text) for task in request.author_notes]
+            notes.extend(("你的补充要求", text) for role, text in request.conversation if role == "user")
+            for label, text in notes:
                 with ui.element("div").classes("wb-chat-message wb-chat-user"):
-                    tag("strong", f"你的要求 · {task.change_id}")
-                    ui.label(task.text).classes("wb-chat-text").props("translate=no")
-            for role, text in request.conversation:
-                if role == "user":
-                    with ui.element("div").classes("wb-chat-message wb-chat-user"):
-                        tag("strong", "你的补充要求")
-                        ui.label(text).classes("wb-chat-text").props("translate=no")
+                    tag("strong", label)
+                    ui.label(text).classes("wb-chat-text").props("translate=no")
 
         def composer() -> None:
             with ui.element("div").classes("wb-chat-composer"):
@@ -748,12 +737,13 @@ class ModelDialogs:
             if request.skills:
                 sent += "，以及 Skills（" + "、".join(request.skill_guidance) + "）"
             conversation()
-            with disclosure("将发送的作者合并稿（也是下一轮对照稿）", "wb-send-details"):
-                article(request.baseline)
-            with disclosure("将发送的修改意见", "wb-send-details"):
-                article(request.feedback)
-            with disclosure("本次修订指令", "wb-send-details"):
-                article(request.instructions)
+            for label, text in (
+                ("将发送的作者合并稿（也是下一轮对照稿）", request.baseline),
+                ("将发送的修改意见", request.feedback),
+                ("本次修订指令", request.instructions),
+            ):
+                with disclosure(label, "wb-send-details"):
+                    article(text)
             if request.skills:
                 show_skill_guidance("将发送的 Skills", request.skill_guidance)
             with disclosure("发送指令与完整请求", "wb-send-details"):
@@ -778,9 +768,7 @@ class ModelDialogs:
         with ui.dialog().props('aria-label="生成新稿"') as dialog, ui.element("div").classes(
                 "wb-dialog wb-revision-panel wb-model-preview") as revision_body:
             content()
-        dialog.on("hide", dialog.delete, [])
-        dialog.open()
-        return dialog
+        return open_dialog(dialog)
 
 
 def article(text: str) -> None:

@@ -23,7 +23,6 @@ import random
 import re
 import sys
 from itertools import combinations
-from contextlib import ExitStack
 from pathlib import Path
 
 from acceptance_desk import audit
@@ -32,12 +31,14 @@ from acceptance_desk.text import normalize, split_sentences
 
 if __package__:
     from .agreement import format_kappa, kappa
+    from .experiment_io import csv_text, write_new_files
     from .pilot_units import UNIT_VERSION, digest, measurement_view, check_unit_key, unit_hits
     from .report_checks import check_source_report
 else:
     # 同时支持直接执行与 importlib 按文件加载（旧回归用例的入口）。
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from agreement import format_kappa, kappa
+    from experiment_io import csv_text, write_new_files
     from pilot_units import UNIT_VERSION, digest, measurement_view, check_unit_key, unit_hits
     from report_checks import check_source_report
 
@@ -275,26 +276,14 @@ def cmd_sheet(args) -> None:
                             **({"change_ids": c["change_ids"]} if unit_metadata else {}),
                             "reasons": [r["code"] for r in c["review"]["reasons"]]} for c in picked},
     }
-    # 先独占预留全部路径，任何冲突均不覆盖已有表，也不留下半批输出。
     out.mkdir(parents=True, exist_ok=True)
-    created = []
-    try:
-        with ExitStack() as stack:
-            handles = []
-            for suffix in ("pilot_A.csv", "pilot_B.csv", "pilot_key.json", "report.json"):
-                path = out / f"{name}_{suffix}"
-                handles.append(stack.enter_context(path.open("x", encoding="utf-8-sig" if suffix.endswith("csv") else "utf-8", newline="")))
-                created.append(path)
-            for f, annotator in zip(handles, ("A", "B")):
-                writer = csv.DictWriter(f, fieldnames=SHEET_COLUMNS)
-                writer.writeheader()
-                writer.writerows([{**r, "annotator": annotator} for r in rows])
-            handles[2].write(json.dumps(key, ensure_ascii=False, indent=2) + "\n")
-            handles[3].write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-    except Exception:
-        for path in created:
-            path.unlink()
-        raise
+    sheets = [(out / f"{name}_pilot_{annotator}.csv",
+               csv_text(SHEET_COLUMNS, ({**row, "annotator": annotator} for row in rows)))
+              for annotator in ("A", "B")]
+    write_new_files(sheets + [
+        (out / f"{name}_pilot_key.json", json.dumps(key, ensure_ascii=False, indent=2) + "\n"),
+        (out / f"{name}_report.json", json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+    ])
 
     print(f"模式 {report['run']['mode']}｜全章修改 {len(changes)} 处｜抽出 {len(picked)} 条")
     print(f"标注表：{out / (name + '_pilot_A.csv')}、{out / (name + '_pilot_B.csv')}")

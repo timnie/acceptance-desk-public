@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from itertools import groupby
 
 from acceptance_desk.evidence import NLI_MESSAGES, paired_text_changes, text_opcodes
 
@@ -76,18 +77,22 @@ def _evidence_spans(change: dict, side: str) -> list[tuple[int, int]]:
     return spans
 
 
+def _runs(values):
+    start = 0
+    for value, group in groupby(values):
+        end = start + sum(1 for _ in group)
+        yield start, end, value
+        start = end
+
+
 def _markup(text: str, changed: list[bool], evidence: list[bool], changed_cls: str, empty: str) -> str:
     if not text:
         return f'<span class="ad-empty">{empty}</span>'
-    parts, i = [], 0
-    while i < len(text):
-        j = i
-        while j < len(text) and changed[j] == changed[i] and evidence[j] == evidence[i]:
-            j += 1
-        cls = " ".join(c for c, on in ((changed_cls, changed[i]), ("ad-ev", evidence[i])) if on)
-        chunk = html.escape(text[i:j])
+    parts = []
+    for start, end, (changed_here, evidence_here) in _runs(zip(changed, evidence)):
+        cls = " ".join(c for c, on in ((changed_cls, changed_here), ("ad-ev", evidence_here)) if on)
+        chunk = html.escape(text[start:end])
         parts.append(f'<span class="{cls}">{chunk}</span>' if cls else chunk)
-        i = j
     return "".join(parts)
 
 
@@ -156,23 +161,13 @@ def _keep_runs(changed: list[bool], context: int = CLIP_CONTEXT) -> list[tuple[i
     for i in idx:
         lo, hi = max(0, i - context), min(n, i + context + 1)
         keep[lo:hi] = [True] * (hi - lo)
-    runs, i = [], 0
-    while i < n:
-        j = i
-        while j < n and keep[j] == keep[i]:
-            j += 1
-        runs.append([i, j, keep[i]])
-        i = j
-    for run in runs:                      # 太短的折叠片段直接显示
-        if not run[2] and run[1] - run[0] < CLIP_MIN_GAP:
-            run[2] = True
-    merged: list[list] = []
-    for run in runs:
-        if merged and merged[-1][2] == run[2]:
-            merged[-1][1] = run[1]
-        else:
-            merged.append(run)
-    return [(a, b, k) for a, b, k in merged]
+    merged: list[tuple[int, int, bool]] = []
+    for start, end, visible in _runs(keep):
+        visible = visible or end - start < CLIP_MIN_GAP
+        if merged and merged[-1][2] == visible:
+            start = merged.pop()[0]
+        merged.append((start, end, visible))
+    return merged
 
 
 def _clipped_side(text: str, changed: list[bool], ev: list[bool], cls: str, empty: str) -> tuple[str, int]:
@@ -200,13 +195,15 @@ def card_pair_html(change: dict) -> str:
     """
     if not is_long(change):
         return pair_html(change)
-    (o, o_hidden), (r, r_hidden) = (_clipped_side(*side) for side in _diff_sides(change))
+    sides = _diff_sides(change)
+    (o, o_hidden), (r, r_hidden) = (_clipped_side(*side) for side in sides)
+    full_pair = _pair(*(_markup(*side) for side in sides))
     if o_hidden + r_hidden < CLIP_MIN_SAVED:
-        return pair_html(change)
+        return full_pair + _final_html(change)
     n_o, n_r = len(change["original"]["text"]), len(change["revised"]["text"])
     return (_pair(o, r) + _final_html(change)
             + f'<details class="ad-full"><summary>展开本组全文（原句 {n_o} 字，改句 {n_r} 字）</summary>'
-            + _pair(*diff_html(change)) + "</details>")
+            + full_pair + "</details>")
 
 
 # ---------------------------------------------------------------- 文稿视图（v3）
@@ -224,5 +221,3 @@ def inline_diff_html(change: dict) -> str:
         if j2 > j1:
             parts.append(f'<ins class="ad-i" title="新增">{html.escape(r[j1:j2])}</ins>')
     return "".join(parts)
-
-

@@ -1,12 +1,22 @@
 """实验输出共用的独占写入：先准备所有内容，路径冲突或写入失败时撤回本批新文件。"""
 
+import csv
 import hashlib
+import io
 from contextlib import ExitStack
 from pathlib import Path
 
 
 def file_sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def csv_text(columns, rows, *, lineterminator="\r\n"):
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=columns, lineterminator=lineterminator)
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue()
 
 
 def write_new_files(outputs: list[tuple[Path, str]]) -> None:

@@ -1,11 +1,11 @@
 {
-    "version": "2026.12.02.1",
+    "version": "2026.12.02.2",
     "description": "Review AI edits to Chinese manuscripts",
     "homepage": "https://github.com/timnie/acceptance-desk-public",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/timnie/acceptance-desk-public/releases/download/workbench-preview-2ecfe20/Acceptance-Desk-Windows-x64-Setup.exe",
-            "hash": "5b9fc3af7d0bc3de38de9ff96858e939237ad63854163955d87577d0873053b9"
+            "url": "https://github.com/timnie/acceptance-desk-public/releases/download/workbench-windows-preview-071c322/Acceptance-Desk-Windows-x64-Setup.exe",
+            "hash": "e325fcd4d4d45f3b0865d1f32e9407be5c53b59137a1dc047d01563488c146f7"
         }
     },
     "installer": {

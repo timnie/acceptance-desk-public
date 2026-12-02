@@ -63,13 +63,6 @@ jobs:
         run: |
           uv sync --locked --extra web --extra mcp --group desktop --group desktop-test
           .venv\Scripts\python.exe -m pytest -q -ra
-      - name: Upload the preview installer
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: Acceptance-Desk-Windows-x64-Setup
-          path: dist/windows-installer/Acceptance-Desk-Windows-x64-Setup.exe
-          if-no-files-found: error
-          retention-days: 30
       - name: Verify the installed desktop app
         run: |
           # WebView2 ignores environment-supplied debugging flags in elevated apps.
@@ -101,3 +94,10 @@ jobs:
           } finally {
             Remove-LocalUser -Name $name
           }
+      - name: Upload the verified preview installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Acceptance-Desk-Windows-x64-Setup
+          path: dist/windows-installer/Acceptance-Desk-Windows-x64-Setup.exe
+          if-no-files-found: error
+          retention-days: 30

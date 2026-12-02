@@ -39,13 +39,17 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
-import io
 import json
 import re
 import sys
 from collections import Counter
 from pathlib import Path
+
+if __package__:
+    from .experiment_io import csv_text, file_sha
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from experiment_io import csv_text, file_sha
 
 STATUSES = {"stated": "明确写出的判断", "pending": "待核实", "conflict": "两人说法相反"}
 SOURCE_KINDS = {"annotator", "adjudication", "preparer"}
@@ -58,10 +62,6 @@ _ANSWER_HEAD = re.compile(r"^## \d+\.\s+([^\s（(]+)")  # “## 1. u007（样本
 
 class ClueError(ValueError):
     pass
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _strict_rows(path: Path) -> dict[str, dict]:
@@ -93,7 +93,7 @@ def load_sources(annotators: dict[str, list[Path]], adjudication: Path | None, p
     prep = {p.name: p.read_text(encoding="utf-8") for p in preparer}
     files = [p for ps in annotators.values() for p in ps] + ([adjudication] if adjudication else []) + list(preparer)
     return {"tables": tables, "adjudication": adj, "preparer": prep,
-            "hashes": {p.name: _sha256(p) for p in files}}
+            "hashes": {p.name: file_sha(p) for p in files}}
 
 
 def check_clues(clues: list[dict], sources: dict, unit_ids: set[str]) -> list[str]:
@@ -422,9 +422,9 @@ def main(argv: list[str] | None = None) -> int:
             for name, ids in (("样本", set(sample)), ("完整分区", set(partition))):
                 pend_units = {unit_of[c] for c in state} & ids
                 print(f"{name}：含待核实线索的 {len(pend_units)} 个单元里，全部线索都已回答的 {len(done & ids)} 个")
-            sources["hashes"] |= {args.answers.name: _sha256(args.answers), args.resolutions.name: _sha256(args.resolutions)}
+            sources["hashes"] |= {args.answers.name: file_sha(args.answers), args.resolutions.name: file_sha(args.resolutions)}
             if args.supplement:
-                sources["hashes"][args.supplement.name] = _sha256(args.supplement)
+                sources["hashes"][args.supplement.name] = file_sha(args.supplement)
         if args.labels:
             if resolutions is None:
                 raise ClueError("--labels 需要同时给作者回答（--resolutions、--answers、--template）")
@@ -439,20 +439,17 @@ def main(argv: list[str] | None = None) -> int:
             for c in conflicts:
                 print(f"  {c['unit']}：{c['kind']}（label={c['label']}，needs_review={c['needs_review'] or '空'}）")
             if args.conflicts:
-                buf = io.StringIO()
-                w = csv.DictWriter(buf, fieldnames=["unit", "kind", "label", "needs_review", "author_quote", "resolution", "裁决", "理由"],
-                                   lineterminator="\n")
-                w.writeheader()
-                w.writerows({**c, "裁决": "", "理由": ""} for c in conflicts)
+                columns = ["unit", "kind", "label", "needs_review", "author_quote", "resolution", "裁决", "理由"]
+                rows = ({**conflict, "裁决": "", "理由": ""} for conflict in conflicts)
                 with open(args.conflicts, "x", encoding="utf-8-sig", newline="") as f:
-                    f.write(buf.getvalue())
+                    f.write(csv_text(columns, rows, lineterminator="\n"))
                 print(f"冲突清单：{args.conflicts}（新文件）")
         if args.render:
             if not args.report:
                 raise ClueError("render 需要 --report 以附原改文")
             texts = _unit_texts(units, json.loads(args.report.read_text(encoding="utf-8")))
             with open(args.render, "x", encoding="utf-8") as f:
-                f.write(render(clues, cov, texts, sample, sources["hashes"] | {args.clues.name: _sha256(args.clues)},
+                f.write(render(clues, cov, texts, sample, sources["hashes"] | {args.clues.name: file_sha(args.clues)},
                                resolutions))
             print(f"可读清单：{args.render}（新文件）")
         return 0

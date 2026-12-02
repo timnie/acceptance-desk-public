@@ -1,6 +1,7 @@
 """工作台的合并预览和导出窗口。保存时机由打开窗口的页面决定。"""
 
 import html
+from functools import partial
 
 from nicegui import ui
 
@@ -9,7 +10,7 @@ from acceptance_desk.export import visible_whitespace
 from acceptance_desk.feedback import SCOPES, SCOPE_LABELS
 from review_ui import state
 
-from .controls import button, disclosure, help_icon, segmented, tag
+from .controls import button, disclosure, help_icon, open_dialog, segmented, tag
 from .downloads import download_content
 from .next_round import DEFAULT_REVISION_OPTIONS, LAYOUT_OPTIONS, PENDING_VERSIONS
 from .session import Session
@@ -34,20 +35,16 @@ def show_export(sess: Session, review: dict, *, generate=None) -> ui.dialog:
             ui.notify(str(exc), type="negative")
             return None
 
-    async def download_final() -> None:
+    async def download_merged(kind: str) -> None:
         res = merged()
         if res is None:
             return
         ext = sess.formats.get("revised", "txt")
-        name = state.export_names(sess.title, ext, res.draft, avoid=list(sess.names.values()))["final"]
-        await download_content(res.text, name)
-
-    async def download_record() -> None:
-        res = merged()
-        if res is None:
-            return
-        name = state.export_names(sess.title, sess.formats.get("revised", "txt"), res.draft)["record"]
-        await download_content(review_record_markdown(review, res, title=sess.title, names=sess.names, formats=sess.formats), name)
+        avoid = list(sess.names.values()) if kind == "final" else ()
+        names = state.export_names(sess.title, ext, res.draft, avoid=avoid)
+        content = res.text if kind == "final" else review_record_markdown(
+            review, res, title=sess.title, names=sess.names, formats=sess.formats)
+        await download_content(content, names[kind])
 
     async def download_feedback() -> None:
         try:
@@ -92,7 +89,7 @@ def show_export(sess: Session, review: dict, *, generate=None) -> ui.dialog:
                             if diff.markdown_risk:
                                 tag("div", html.escape(diff.markdown_risk), "wb-err")
             with ui.element("div").classes("wb-actions"):
-                button("下载草稿" if pending else "下载终稿", download_final, "wb-btn primary")
+                button("下载草稿" if pending else "下载终稿", partial(download_merged, "final"), "wb-btn primary")
         with ui.element("section").classes("wb-opt"):
             tag("div", "修改意见", "h")
             choices("scope", "修订范围", SCOPE_LABELS)
@@ -106,16 +103,14 @@ def show_export(sess: Session, review: dict, *, generate=None) -> ui.dialog:
                     button("按意见生成下一版", next_version)
         with ui.element("section").classes("wb-opt"):
             with ui.element("div").classes("wb-actions"):
-                button("下载审阅记录", download_record, "wb-link")
+                button("下载审阅记录", partial(download_merged, "record"), "wb-link")
                 with ui.element("div").classes("wb-help-line"):
                     button("下载进度文件", lambda: download_content(
                         state.export_review(review), f"进度_{sess.title}.json", media_type="application/json"), "wb-link")
                     help_icon("进度文件", "保存本次的审阅决定。要换设备继续，导入同一对文稿，再到「进度与恢复」选择这份 .json。")
         with ui.element("div").classes("wb-actions wb-end"):
             button("完成", dialog.close)
-    dialog.on("hide", dialog.delete, [])
-    dialog.open()
-    return dialog
+    return open_dialog(dialog)
 
 
 def show_preview(sess: Session, review: dict) -> ui.dialog:
@@ -147,6 +142,4 @@ def show_preview(sess: Session, review: dict) -> ui.dialog:
         with ui.element("div").classes("wb-preview-body"):
             text()
         button("继续审阅", dialog.close)
-    dialog.on("hide", dialog.delete, [])
-    dialog.open()
-    return dialog
+    return open_dialog(dialog)

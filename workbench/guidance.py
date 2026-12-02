@@ -25,16 +25,11 @@ STAGE_LABELS: dict[WalkthroughStage, str] = {
     "inspect": "对照检查改动",
     "export": "预览与导出定稿",
 }
-_TRANSITIONS: dict[tuple[WalkthroughStage, WalkthroughAction], WalkthroughStage] = {
-    ("decide", "decided"): "inspect",
-    ("inspect", "inspected"): "export",
-    ("export", "exported"): "done",
-}
-_NEXT_STAGE: dict[WalkthroughStage, WalkthroughStage | None] = {
-    "decide": "inspect",
-    "inspect": "export",
-    "export": "done",
-    "done": None,
+_TRANSITIONS = {
+    "decide": ("decided", "inspect"),
+    "inspect": ("inspected", "export"),
+    "export": ("exported", "done"),
+    "done": (None, None),
 }
 _DEFAULT_FEEDBACK: dict[WalkthroughAction, str] = {
     "decided": "已记下你的第一个决定，正文已更新并自动跳到下一处，随时可按撤销返回。",
@@ -71,25 +66,14 @@ class WalkthroughState:
         self.sample_kind = sample_kind
         forced = self._force_on_next_enter
         self._force_on_next_enter = False
-        if not has_changes:
-            self.stage = None
-            self.last_feedback = ""
-            return False
-        if preserve:
+        if has_changes and preserve:
             return self.stage is not None
-        if forced or self.storage.get(WALKTHROUGH_KEY) != "done":
-            self.stage = "decide"
-            self.last_feedback = ""
-            return True
-        self.stage = None
-        self.last_feedback = ""
-        return False
+        show = has_changes and (forced or self.storage.get(WALKTHROUGH_KEY) != "done")
+        return self.restart(has_changes=show, sample_kind=sample_kind)
 
     def record(self, action: WalkthroughAction, *, detail: str = "") -> bool:
-        if self.stage is None:
-            return False
-        nxt = _TRANSITIONS.get((self.stage, action))
-        if nxt is None:
+        expected, nxt = _TRANSITIONS.get(self.stage, (None, None))
+        if nxt is None or expected != action:
             return False
         self.stage = nxt
         self.last_feedback = detail or _DEFAULT_FEEDBACK[action]
@@ -100,7 +84,7 @@ class WalkthroughState:
     def advance(self) -> bool:
         if self.stage is None:
             return False
-        nxt = _NEXT_STAGE[self.stage]
+        _, nxt = _TRANSITIONS[self.stage]
         self.stage = nxt
         self.last_feedback = ""
         if nxt in ("done", None):
@@ -114,13 +98,9 @@ class WalkthroughState:
 
     def restart(self, *, has_changes: bool, sample_kind: Literal["short", "long"] | None = None) -> bool:
         self.sample_kind = sample_kind
-        if not has_changes:
-            self.stage = None
-            self.last_feedback = ""
-            return False
-        self.stage = "decide"
+        self.stage = "decide" if has_changes else None
         self.last_feedback = ""
-        return True
+        return self.stage is not None
 
     def step_status(self, step: WalkthroughStage) -> Literal["done", "current", "upcoming"]:
         if self.stage == "done":
@@ -257,16 +237,15 @@ class Guide:
                     tag("h2", "AI 改完稿，先在这里逐处验收")
                 tag("p", "把你写的原稿和 AI 改稿放在一起，逐处核对它有没有改偏，决定留下哪一句，最后一键合并成定稿。")
                 with ui.element("div").classes("wb-welcome-demo"):
-                    with ui.element("div").classes("wb-welcome-demo-row"):
-                        tag("span", "原稿", "wb-welcome-demo-label")
-                        with ui.element("p").classes("wb-welcome-demo-text wb-serif"):
-                            tag("span", "问卷结果说明：线上讨论频率")
-                            tag("del", "可能与期末成绩相关。", "ad-del")
-                    with ui.element("div").classes("wb-welcome-demo-row"):
-                        tag("span", "AI 改稿", "wb-welcome-demo-label")
-                        with ui.element("p").classes("wb-welcome-demo-text wb-serif"):
-                            tag("span", "问卷结果说明：线上讨论频率")
-                            tag("ins", "直接导致了期末成绩的提升。", "ad-ins")
+                    for label, change, text in (
+                        ("原稿", "del", "可能与期末成绩相关。"),
+                        ("AI 改稿", "ins", "直接导致了期末成绩的提升。"),
+                    ):
+                        with ui.element("div").classes("wb-welcome-demo-row"):
+                            tag("span", label, "wb-welcome-demo-label")
+                            with ui.element("p").classes("wb-welcome-demo-text wb-serif"):
+                                tag("span", "问卷结果说明：线上讨论频率")
+                                tag(change, text, f"ad-{change}")
                     tag("p", "「可能相关」被悄悄改成了「直接导致」。验收台会标出这类变化，由你逐处决定保留原稿还是采用改稿。", "wb-welcome-demo-note")
                 with ui.element("div").classes("wb-actions wb-end"):
                     button("关闭", dialog.close)
@@ -296,14 +275,14 @@ class Guide:
         stage = self.walkthrough.stage
         self._highlight(stage)
         self._strip.clear()
-        if stage is None:
-            self._strip.set_visibility(False)
-            if self._shell is not None and not self._shell.is_deleted:
-                self._shell.classes(remove="wb-has-guide")
-            return
-        self._strip.set_visibility(True)
+        self._strip.set_visibility(stage is not None)
         if self._shell is not None and not self._shell.is_deleted:
-            self._shell.classes(add="wb-has-guide")
+            if stage is None:
+                self._shell.classes(remove="wb-has-guide")
+            else:
+                self._shell.classes(add="wb-has-guide")
+        if stage is None:
+            return
         with self._strip:
             with ui.element("div").classes("wb-walkthrough-steps").props('role=list aria-label="上手步骤"'):
                 for index, step in enumerate(STAGE_ORDER, start=1):
