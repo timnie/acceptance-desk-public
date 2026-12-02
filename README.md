@@ -48,7 +48,7 @@ scoop bucket add acceptance-desk https://github.com/timnie/acceptance-desk-publi
 scoop install acceptance-desk/acceptance-desk
 ```
 
-也可[直接下载工作台预览版 2ecfe20（EXE）](https://github.com/timnie/acceptance-desk-public/releases/download/workbench-preview-2ecfe20/Acceptance-Desk-Windows-x64-Setup.exe)。当前 Windows 预览安装器未经签名，安装后的审阅进度自动验证有一项未通过。
+也可[直接下载 Windows 工作台预览版 071c322（EXE）](https://github.com/timnie/acceptance-desk-public/releases/download/workbench-windows-preview-071c322/Acceptance-Desk-Windows-x64-Setup.exe)。安装器未经签名，已通过安装、审阅、恢复进度和导出的原生验收。
 
 ### Linux
 

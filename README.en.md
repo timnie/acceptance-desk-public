@@ -48,7 +48,7 @@ scoop bucket add acceptance-desk https://github.com/timnie/acceptance-desk-publi
 scoop install acceptance-desk/acceptance-desk
 ```
 
-You can also [download the unsigned Workbench Preview 2ecfe20 installer (EXE)](https://github.com/timnie/acceptance-desk-public/releases/download/workbench-preview-2ecfe20/Acceptance-Desk-Windows-x64-Setup.exe). One automated review progress check failed after installation.
+You can also [download the unsigned Windows Workbench Preview 071c322 installer (EXE)](https://github.com/timnie/acceptance-desk-public/releases/download/workbench-windows-preview-071c322/Acceptance-Desk-Windows-x64-Setup.exe). This installer passed native installation, review, progress recovery, and export checks.
 
 ### Linux
 
