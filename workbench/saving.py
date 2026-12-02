@@ -26,13 +26,17 @@ class Autosave:
         self.status = SaveStatus.SAVED if session.save_enabled else SaveStatus.PAGE_ONLY
         self.dirty = False
         self.changed_at = 0.0
-        self.confirm_revision: str | None = None
+        self._confirmation: tuple[str] | None = None
         self.deadline = 0.0
         self.timer = ui.timer(0.2, self._tick, active=False)
 
     @property
     def message(self) -> str:
         return self.status.value
+
+    @property
+    def confirm_revision(self) -> str | None:
+        return self._confirmation[0] if self._confirmation is not None else None
 
     @property
     def confirmed(self) -> bool:
@@ -54,7 +58,7 @@ class Autosave:
     def save(self) -> None:
         """显式保存和决定操作立即提交，输入操作由计时器合并。"""
         self.timer.deactivate()
-        self.confirm_revision = None
+        self._confirmation = None
         try:
             if self.session.save_enabled:
                 self.session.persist()
@@ -66,7 +70,10 @@ class Autosave:
             return
         self.dirty = False
         self.status = SaveStatus.SAVING
-        self.confirm_revision = self.session.saved_revision if self.session.save_enabled else ""
+        revision = self.session.saved_revision if self.session.save_enabled else ""
+        # Requests to disable saving all expect the same marker on disk.
+        # Each request still needs its own identity across the asynchronous read.
+        self._confirmation = (revision,) if revision is not None else None
         self.deadline = time.monotonic() + 3
         self.timer.activate()
 
@@ -75,25 +82,26 @@ class Autosave:
             if time.monotonic() - self.changed_at >= 0.5:
                 self.save()
             return
-        revision = self.confirm_revision
-        if revision is None:
+        confirmation = self._confirmation
+        if confirmation is None:
             self.timer.deactivate()
             return
+        revision, = confirmation
         path = getattr(self.session.storage, "filepath", None)
         try:
-            saved = await run.io_bound(self._read_revision, Path(path)) if path is not None else self.confirm_revision
+            saved = await run.io_bound(self._read_revision, Path(path)) if path is not None else revision
         except (OSError, ValueError):
             saved = None
         # 读盘期间可能又有输入或保存，旧检查不得覆盖新一轮反馈。
-        if revision != self.confirm_revision or self.dirty:
+        if confirmation is not self._confirmation or self.dirty:
             return
         if saved == revision:
             self.status = SaveStatus.SAVED if revision else SaveStatus.PAGE_ONLY
-            self.confirm_revision = None
+            self._confirmation = None
             self.timer.deactivate()
         elif time.monotonic() >= self.deadline:
             self.status = SaveStatus.FAILED
-            self.confirm_revision = None
+            self._confirmation = None
             self.timer.deactivate()
 
     @staticmethod

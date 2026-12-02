@@ -107,6 +107,14 @@ def _dp_align(o_full: str, r_full: str, orig: list[Sentence], rev: list[Sentence
 def _matching_regions(original: list[str], revised: list[str], anchor_repeats: bool
                       ) -> list[tuple[str, int, int, int, int]]:
     if anchor_repeats:
+        n, m = len(original), len(revised)
+        common = min(n, m)
+        # A shared full prefix is a longest possible match, and starts first on both sides.
+        if original[:common] == revised[:common]:
+            regions = [("equal", 0, common, 0, common)] if common else []
+            if n != m:
+                regions.append(("delete" if n > m else "insert", common, n, common, m))
+            return regions
         return SequenceMatcher(None, original, revised, autojunk=False).get_opcodes()
     # 重复文本需要和邻近的改动一起按顺序配对，单凭相同文字无法固定是哪一份。
     repeated = {text for side in (original, revised) for text, count in Counter(side).items() if count > 1}

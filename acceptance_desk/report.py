@@ -61,7 +61,8 @@ def audit(original: str, revised: str, *, mode: AuditMode = "auto",
     review_config = dict(DEFAULT_REVIEW_CONFIG)
 
     changes = []
-    for k, pair in enumerate(align(original, revised), 1):
+    pairs = align(original, revised)
+    for k, pair in enumerate(pairs, 1):
         features = {"rules": rule_features(pair.original, pair.revised, lexicon), "nli": None, "similarity": None}
         if models is not None and pair.alignment not in ("0-1", "1-0"):
             o, r = pair.original.text, pair.revised.text
@@ -69,7 +70,7 @@ def audit(original: str, revised: str, *, mode: AuditMode = "auto",
             features["similarity"] = models.similarity(o, r)
         reasons = candidate_reasons(pair.alignment, features, review_config)
         changes.append({
-            "id": None,  # 排序后统一编号
+            "id": numbered_id("c", k, len(pairs)),
             "alignment": pair.alignment,
             "original": _side_dict(pair.original),
             "revised": _side_dict(pair.revised),
@@ -78,8 +79,6 @@ def audit(original: str, revised: str, *, mode: AuditMode = "auto",
             "review": {"flagged": bool(reasons), "needs_review": True, "basis": "untrained", "reasons": reasons},
             "decision": {"status": "pending", "final_text": None, "decided_by": None, "decided_at": None, "note": ""},
         })
-    for k, c in enumerate(changes, 1):
-        c["id"] = numbered_id("c", k, len(changes))
 
     return {
         "schema_version": SCHEMA_VERSION,

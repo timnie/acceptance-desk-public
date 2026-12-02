@@ -8,6 +8,7 @@ import json
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
+from collections.abc import Collection, Iterator
 from datetime import datetime
 
 from acceptance_desk._schema import SCHEMA_VERSION
@@ -108,12 +109,25 @@ def find_change(review: dict, change_id: str) -> dict:
     raise KeyError(change_id)
 
 
+def _find_changes(review: dict, ids: Collection[str]) -> Iterator[dict]:
+    if len(ids) <= 1:
+        for cid in ids:
+            yield find_change(review, cid)
+        return
+    by_id = {change["id"]: change for change in reversed(review["changes"])}
+    for cid in ids:
+        yield by_id[cid]
+
+
 def set_decision(review: dict, change_id: str, status: str, final_text: str | None = None,
                  *, now: str | None = None) -> dict:
     """按 §4.2 回填一条 decision，保留备注。返回该 decision。"""
     if status not in USER_STATUSES:
         raise ValueError(f"页面只能设置 {USER_STATUSES}，收到 {status!r}")
-    c = find_change(review, change_id)
+    return _set_decision(find_change(review, change_id), status, final_text, now)
+
+
+def _set_decision(c: dict, status: str, final_text: str | None, now: str | None) -> dict:
     dec = c["decision"]
     if status == "pending":
         dec.update(status="pending", final_text=None, decided_by=None, decided_at=None)
@@ -141,9 +155,9 @@ UNDO_LIMIT = 50
 
 def snapshot(review: dict, ids, *, label: str, cur: str | None) -> dict:
     """操作前的快照：受影响各组的完整 decision（状态、最终文本、决定人、时间、备注）与当时选中的组。"""
-    ids = list(dict.fromkeys(ids))
-    return {"label": label, "cur": cur,
-            "decisions": {cid: copy.deepcopy(find_change(review, cid)["decision"]) for cid in ids}}
+    decisions = {change["id"]: copy.deepcopy(change["decision"])
+                 for change in _find_changes(review, dict.fromkeys(ids))}
+    return {"label": label, "cur": cur, "decisions": decisions}
 
 
 def push_undo(stack: list, entry: dict) -> None:
@@ -156,8 +170,9 @@ def undo(review: dict, stack: list) -> dict | None:
     if not stack:
         return None
     entry = stack.pop()
-    for cid, dec in entry["decisions"].items():
-        find_change(review, cid)["decision"] = copy.deepcopy(dec)
+    decisions = entry["decisions"]
+    for change in _find_changes(review, decisions):
+        change["decision"] = copy.deepcopy(decisions[change["id"]])
     return entry
 
 
@@ -172,10 +187,10 @@ def batch_decide(review: dict, ids: list[str], status: str, *, now: str | None =
     if status not in ("accepted", "rejected"):
         raise ValueError("批量操作只支持采用改句或保留原句")
     done = []
-    for cid in ids:
-        if find_change(review, cid)["decision"]["status"] == "pending":
-            set_decision(review, cid, status, now=now)
-            done.append(cid)
+    for change in _find_changes(review, ids):
+        if change["decision"]["status"] == "pending":
+            _set_decision(change, status, None, now)
+            done.append(change["id"])
     return done
 
 

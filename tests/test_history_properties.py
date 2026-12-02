@@ -432,3 +432,124 @@ def test_example_language_keeps_simple_decisions_and_protects_author_work(
                                new_title, new_names, new_texts)
         assert session.original == new_texts["original"] and session.revised == new_texts["revised"]
         assert session.by_id[cid]["decision"]["status"] == decision
+
+
+@PROPERTY
+@given(st.integers(min_value=1, max_value=8))
+def test_old_confirmation_cannot_confirm_a_later_disable_request(intervening_saves):
+    pytest.importorskip("nicegui")
+    from unittest.mock import Mock, patch
+
+    from workbench import saving
+
+    storage = Mock(filepath="unused.json")
+    session = Mock(save_enabled=False, storage=storage)
+    with patch.object(saving.ui, "timer"):
+        autosave = saving.Autosave(session)
+    autosave.save()
+
+    async def read_older_absence(function, file):
+        for _ in range(intervening_saves):
+            session.save_enabled = True
+            session.saved_revision = "revision-written-to-disk"
+            autosave.save()
+        session.save_enabled = False
+        autosave.save()
+        return ""  # This absence was observed before a newer revision reached disk.
+
+    with patch.object(saving.run, "io_bound", read_older_absence):
+        asyncio.run(autosave._tick())
+    assert not autosave.confirmed
+
+
+@PROPERTY
+@given(st.sampled_from(("short", "long")), st.sampled_from((None, "zh-CN", "zh-TW", "en")))
+def test_example_menu_opens_the_chosen_document_in_the_active_language(kind, language):
+    pytest.importorskip("nicegui")
+    from unittest.mock import patch
+
+    from nicegui import ui
+    from workbench import import_page
+    from workbench.app import import_view
+    from workbench.sample_documents import load_example
+
+    loaded = []
+    session = Session({})
+    options = {} if language is None else {"interface_language": lambda: language}
+    with ui.column() as page:
+        import_view(session, lambda message: loaded.append(session.title), **options)
+    label = "短文示例" if kind == "short" else "长文示例"
+    control = next(element for element in page.descendants() if getattr(element, "content", None) == label)
+    assert control.props["tag"] == "button"
+    click = next(event.handler for event in control._event_listeners.values() if event.type == "click")
+
+    async def local_audit(function, original, revised):
+        return function(original, revised)
+
+    async def open_example():
+        with page:
+            await click()
+
+    with patch.object(import_page.run, "io_bound", local_audit):
+        asyncio.run(open_example())
+    title, names, texts = load_example(kind, language or "zh-CN")
+    assert session.original == texts["original"] and session.revised == texts["revised"]
+    assert session.names == names
+    assert loaded == [title]
+    page.delete()
+
+
+@PROPERTY
+@given(st.lists(st.sampled_from(("decided", "inspected", "exported")), max_size=20),
+       st.sampled_from((None, "short", "long")), st.booleans())
+def test_restored_walkthrough_records_only_the_ordered_user_actions(actions, example, returning):
+    pytest.importorskip("nicegui")
+    from workbench.guidance import WALKTHROUGH_KEY, WalkthroughState
+
+    storage = {WALKTHROUGH_KEY: "done"} if returning else {}
+    walkthrough = WalkthroughState(storage)
+    assert walkthrough.enter_workbench(has_changes=True, sample_kind=example) is not returning
+    for end, action in enumerate(actions, start=1):
+        walkthrough.record(action)
+        completed = 0
+        remaining = iter(actions[:end])
+        for target in ("decided", "inspected", "exported"):
+            if target not in remaining:
+                break
+            completed += 1
+        assert walkthrough.stage == (None if returning else ("decide", "inspect", "export", "done")[completed])
+        assert (storage.get(WALKTHROUGH_KEY) == "done") == (returning or completed == 3)
+
+
+@PROPERTY
+@given(IDENTIFIER, st.sampled_from(("old-word", "not-zip", "missing-document", "malformed", "oversized")),
+       st.sampled_from(("原稿", "改稿")))
+def test_word_import_diagnostics_have_complete_translations(filename, failure, side):
+    import ast
+    import re
+    from io import BytesIO
+    from unittest.mock import patch
+    from zipfile import ZipFile
+
+    name = filename + (".doc" if failure == "old-word" else ".docx")
+    package = BytesIO()
+    with ZipFile(package, "w") as archive:
+        if failure in ("malformed", "oversized"):
+            archive.writestr("word/document.xml", b"<w:document>")
+    data = b"text instead of ZIP" if failure == "not-zip" else package.getvalue()
+    max_bytes = 1 if failure == "oversized" else state._DOCX_MAX_XML_BYTES
+    with patch.object(state, "_DOCX_MAX_XML_BYTES", max_bytes), pytest.raises(state.ReviewError) as caught:
+        state.read_upload(data, name, side)
+
+    source = Path(__file__).resolve().parents[1] / "workbench/assets/locale/messages.js"
+    entries = ast.literal_eval(source.read_text(encoding="utf-8").split("export const messages =", 1)[1].strip().rstrip(";"))
+    template = str(caught.value).replace(name, "{value}")
+    if template.startswith(side):
+        template = "{label}" + template[len(side):]
+    slots = sorted(re.findall(r"\{\w+\}", template))
+    english_label = {"原稿": "Original", "改稿": "Revised"}[side]
+    translations = next(row[1:] for row in entries if row[0] == template)
+    for label, translated in zip((side, english_label), translations, strict=True):
+        assert sorted(re.findall(r"\{\w+\}", translated)) == slots
+        rendered = translated.replace("{value}", name).replace("{label}", label)
+        assert name in rendered
