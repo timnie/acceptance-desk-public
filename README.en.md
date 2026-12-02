@@ -91,7 +91,7 @@ uv run --locked acceptance-desk examples/original.txt examples/revised.txt --bri
 
 Report problems in [GitHub Issues](https://github.com/timnie/acceptance-desk-public/issues) with your platform, build number, and steps to reproduce using a fictional manuscript. See the [contributing guide](CONTRIBUTING.md) for code changes.
 
-[Report schema](docs/schema.md) · [Export formats](docs/export.md) · [Local MCP integration](docs/mcp.md) · [CI and packaging](docs/ci.md) · [Documentation](docs/README.md)
+[Report schema](docs/schema.md) · [Export formats](docs/export.md) · [Local MCP integration](docs/mcp.md) · [CI and packaging](docs/ci.md) · [Workbench code map](workbench/README.md) · [Documentation](docs/README.md)
 
 Run `uv run --locked --group dev --extra web pytest -q` for the development test suite. CI covers Python 3.10 and 3.12. For optional offline semantic features, see [model setup](experiments/step1_models.md).
 

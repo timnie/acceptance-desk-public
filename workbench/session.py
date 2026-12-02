@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import uuid
+import warnings
 from datetime import datetime
 from collections.abc import MutableMapping
 
-from acceptance_desk import document_segments
+from acceptance_desk import audit, document_segments
 from acceptance_desk.rule_classifier import RuleClassifier
 from review_ui import state
 
@@ -16,6 +17,13 @@ from .view import DECISION_ZH, number
 
 STORE_KEY = "workbench"
 MODEL_FILTER = "model_suggested"
+
+
+def audit_documents(original: str, revised: str) -> dict:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)     # 模型不可用时退回规则模式，界面上另有说明
+        return audit(original, revised)
+
 
 
 class Session:

@@ -35,12 +35,12 @@ from acceptance_desk.text import normalize
 
 if __package__:
     from .agreement import format_kappa, kappa
-    from .experiment_io import file_sha, write_new_files
+    from .experiment_io import csv_text, file_sha, write_new_files
 else:
     # 兼容直接执行以及旧测试用 importlib 按文件加载的入口。
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from agreement import format_kappa, kappa
-    from experiment_io import file_sha, write_new_files
+    from experiment_io import csv_text, file_sha, write_new_files
 
 TASK = "style_taxonomy_v1"
 OPTION_REVISION = "2026-11-12"  # 这一天新增 not_present
@@ -466,11 +466,7 @@ def bind_units(a: dict, b: dict, units: Path, id_column: str) -> list[str]:
 
 
 def _csv_text(columns: list[str], rows: list[dict]) -> str:
-    buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=columns, lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return buf.getvalue()
+    return csv_text(columns, rows, lineterminator="\n")
 
 
 def _rows_csv(rows: list[list[str]]) -> str:

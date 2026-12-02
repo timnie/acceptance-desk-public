@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from functools import lru_cache
@@ -21,8 +22,9 @@ from .text import Sentence, _split_paragraph, split_paragraphs
 # 一对句子允许配对的最低相似度。未调优的初始值，选定流程见 handoff §7
 PAIR_MIN_RATIO = 0.5
 
-# 动态规划的五种走法：(原稿句数, 改稿句数, 对齐类型)
-_STEPS = ((1, 1, "1-1"), (1, 2, "1-2"), (2, 1, "2-1"), (1, 0, "1-0"), (0, 1, "0-1"))
+# 每步消费的原稿项和改稿项。同分且合并次数相同时，保留靠前的走法。
+_PARAGRAPH_STEPS = ((1, 1), (1, 0), (0, 1))
+_SENTENCE_STEPS = ((1, 1), (1, 2), (2, 1), (1, 0), (0, 1))
 
 
 @dataclass(frozen=True)
@@ -56,17 +58,40 @@ def _span_text(full: str, sents: list[Sentence]) -> str:
     return full[sents[0].start:sents[-1].end]
 
 
-def _dp_align(o_full: str, r_full: str, orig: list[Sentence], rev: list[Sentence]) -> list[_Item]:
-    """在一个非 equal 区段内选对齐方案：总分最大，同分时合并（1-2 / 2-1）次数少者优先。"""
-    n, m = len(orig), len(rev)
-    neg = (float("-inf"), 0)
-    best = [[neg] * (m + 1) for _ in range(n + 1)]
-    back: list[list[tuple[int, int, str] | None]] = [[None] * (m + 1) for _ in range(n + 1)]
-    best[0][0] = (0.0, 0)
+def _best_path(n: int, m: int, steps: tuple[tuple[int, int], ...],
+               similarity: Callable[[int, int, int, int], float | None]):
+    """返回路径上每步的终点和步长。None 相似度表示禁止配对。"""
+    if not n or not m:
+        return [(i, 0, 1, 0) for i in range(1, n + 1)] or [(0, j, 0, 1) for j in range(1, m + 1)]
 
-    def score(di: int, dj: int, i: int, j: int) -> float | None:
-        if di == 0 or dj == 0:
-            return 0.0
+    unreachable = (float("-inf"), 0)
+    best = [[unreachable] * (m + 1) for _ in range(n + 1)]
+    back = [[None] * (m + 1) for _ in range(n + 1)]
+    best[0][0] = (0.0, 0)
+    for i in range(n + 1):
+        for j in range(m + 1):
+            for di, dj in steps:
+                if i < di or j < dj:
+                    continue
+                score, neg_merges = best[i - di][j - dj]
+                gain = similarity(i, j, di, dj) if di and dj else 0.0
+                if gain is None:
+                    continue
+                candidate = (round(score + gain, 9), neg_merges - (di + dj == 3))
+                if candidate > best[i][j]:
+                    best[i][j], back[i][j] = candidate, (di, dj)
+
+    path = []
+    i, j = n, m
+    while i or j:
+        di, dj = back[i][j]
+        path.append((i, j, di, dj))
+        i, j = i - di, j - dj
+    return list(reversed(path))
+
+
+def _dp_align(o_full: str, r_full: str, orig: list[Sentence], rev: list[Sentence]) -> list[_Item]:
+    def similarity(i: int, j: int, di: int, dj: int) -> float | None:
         a = _span_text(o_full, orig[i - di:i])
         b = _span_text(r_full, rev[j - dj:j])
         sm = SequenceMatcher(None, a, b, autojunk=False)
@@ -75,31 +100,8 @@ def _dp_align(o_full: str, r_full: str, orig: list[Sentence], rev: list[Sentence
         r = sm.ratio()
         return r if r >= PAIR_MIN_RATIO else None
 
-    for i in range(n + 1):
-        for j in range(m + 1):
-            if i == 0 and j == 0:
-                continue
-            for di, dj, kind in _STEPS:
-                if i < di or j < dj or best[i - di][j - dj] == neg:
-                    continue
-                s = score(di, dj, i, j)
-                if s is None:
-                    continue
-                prev_score, prev_neg_merges = best[i - di][j - dj]
-                merges = 1 if kind in ("1-2", "2-1") else 0
-                cand = (round(prev_score + s, 9), prev_neg_merges - merges)
-                if cand > best[i][j]:  # 严格大于：同分同合并数时保留 _STEPS 中靠前的走法
-                    best[i][j] = cand
-                    back[i][j] = (di, dj, kind)
-
-    items: list[_Item] = []
-    i, j = n, m
-    while i or j:
-        di, dj, kind = back[i][j]
-        items.append(_Item(kind, orig[i - di:i], rev[j - dj:j]))
-        i, j = i - di, j - dj
-    items.reverse()
-    return items
+    return [_Item(f"{di}-{dj}", orig[i - di:i], rev[j - dj:j])
+            for i, j, di, dj in _best_path(len(orig), len(rev), _SENTENCE_STEPS, similarity)]
 
 
 def _matching_regions(original: list[str], revised: list[str], anchor_repeats: bool
@@ -170,28 +172,12 @@ def _pair_paragraphs(o_texts: list[str], r_texts: list[str]) -> list[tuple[int |
     n, m = len(o_texts), len(r_texts)
     if n == m and (n <= 1 or _diagonal_is_optimal(o_texts, r_texts)):
         return [(i, i) for i in range(n)]
-    best = [[float("-inf")] * (m + 1) for _ in range(n + 1)]
-    back: list[list[tuple[int, int] | None]] = [[None] * (m + 1) for _ in range(n + 1)]
-    best[0][0] = 0.0
-    for i in range(n + 1):
-        for j in range(m + 1):
-            if i == 0 and j == 0:
-                continue
-            for di, dj in ((1, 1), (1, 0), (0, 1)):
-                if i < di or j < dj:
-                    continue
-                gain = pair_ratio(o_texts[i - 1], r_texts[j - 1]) if di and dj else 0.0
-                cand = round(best[i - di][j - dj] + gain, 9)
-                if cand > best[i][j]:
-                    best[i][j], back[i][j] = cand, (di, dj)
-    out: list[tuple[int | None, int | None]] = []
-    i, j = n, m
-    while i or j:
-        di, dj = back[i][j]
-        out.append((i - 1 if di else None, j - 1 if dj else None))
-        i, j = i - di, j - dj
-    out.reverse()
-    return out
+
+    def similarity(i: int, j: int, di: int, dj: int) -> float:
+        return pair_ratio(o_texts[i - 1], r_texts[j - 1])
+
+    return [(i - 1 if di else None, j - 1 if dj else None)
+            for i, j, di, dj in _best_path(n, m, _PARAGRAPH_STEPS, similarity)]
 
 
 def _align_items(original: str, revised: str, *, anchor_repeats: bool = True) -> list[_Item]:

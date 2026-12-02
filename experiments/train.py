@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import io
 import json
 import math
 import re
@@ -33,11 +32,11 @@ from acceptance_desk.feature_vector import (
 
 if __package__:
     from .evaluate import binary_metrics, COLUMNS
-    from .experiment_io import file_sha, write_new_files
+    from .experiment_io import csv_text, file_sha, write_new_files
     from .report_checks import check_source_report
 else:
     from evaluate import binary_metrics, COLUMNS
-    from experiment_io import file_sha, write_new_files
+    from experiment_io import csv_text, file_sha, write_new_files
     from report_checks import check_source_report
 
 DATASET_VERSION = "4"   # 3：标签改为五分类、目标由标签推出；4：规则特征加入 attribution_added
@@ -374,13 +373,10 @@ def cmd_predict(args):
 
 
 def write_predictions(path, rows, predictions):
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=COLUMNS)
-    writer.writeheader()
-    writer.writerows({"document_id": row["document_id"], "change_id": row["change_id"],
-                      "needs_review": int(row["needs_review"]), "predicted_review": int(prediction)}
-                     for row, prediction in zip(rows, predictions, strict=True))
-    write_new_files([(path, output.getvalue())])
+    records = ({"document_id": row["document_id"], "change_id": row["change_id"],
+                "needs_review": int(row["needs_review"]), "predicted_review": int(prediction)}
+               for row, prediction in zip(rows, predictions, strict=True))
+    write_new_files([(path, csv_text(COLUMNS, records))])
 
 
 def rules_hit(features):

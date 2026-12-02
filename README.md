@@ -91,7 +91,7 @@ uv run --locked acceptance-desk examples/original.txt examples/revised.txt --bri
 
 在 [GitHub Issues](https://github.com/timnie/acceptance-desk-public/issues) 反馈问题时，请附上平台、构建版本和用虚构文稿复现的步骤。贡献代码请见[贡献指南](CONTRIBUTING.md)。
 
-[报告结构](docs/schema.md) · [导出格式](docs/export.md) · [本地 MCP 接入](docs/mcp.md) · [持续集成与打包](docs/ci.md) · [文档索引](docs/README.md)
+[报告结构](docs/schema.md) · [导出格式](docs/export.md) · [本地 MCP 接入](docs/mcp.md) · [持续集成与打包](docs/ci.md) · [工作台代码入口](workbench/README.md) · [文档索引](docs/README.md)
 
 运行 `uv run --locked --group dev --extra web pytest -q` 执行开发测试。CI 覆盖 Python 3.10 和 3.12。可选的离线语义功能见[模型配置](experiments/step1_models.md)。
 
